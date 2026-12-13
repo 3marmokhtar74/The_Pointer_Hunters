@@ -33,5 +33,6 @@ public:
 	bool Remove(int removedProductID);
 	Product* Find(int searchedProductID);
 	Product* Get(string getProductName);
+	int Size() const;
 	~ProductList();
 };

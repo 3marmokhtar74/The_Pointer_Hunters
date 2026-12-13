@@ -123,6 +123,14 @@ Product* ProductList::Get(string getProductName) {
     return nullptr;
 }
 
-
+int ProductList::Size() const {
+    Product* curr = head;
+    int n = 0;
+    while (curr) {
+        n++;
+        curr = curr->next;
+    }
+    return n;
+}
 
 
