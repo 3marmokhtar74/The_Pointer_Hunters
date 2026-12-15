@@ -1,5 +1,7 @@
 #include <iostream>
+#include <string>
 #include "SortedProducts.h"
+#include "Product.h"
 using namespace std;
 
 itemsToSort::itemsToSort(Product* prod)
@@ -7,32 +9,56 @@ itemsToSort::itemsToSort(Product* prod)
     product = prod;
 }
 
-SortedProducts::SortedProducts(int size)
+Product* itemsToSort::get_product() const {
+    return product;
+}
+
+SortedProducts::SortedProducts(itemsToSort** toSort, int size, int TS, char key, char order)
 {
     this->size = size;
-    prod = new itemsToSort* [size];
-    for (int i = 0; i < size; i++) { prod[i] = nullptr; }
+    this->timestamp = TS;
+	if (order == 'A') { this->order = "Ascending"; }
+	else { this->order = "Descending"; }
+    if(key == 'P') { this->key = "Price"; }
+    else { this->key = "Stock"; }
+    prod = new string* [size];
+    for (int i = 0; i < size; i++) {
+        prod[i] = new string[4];
+        prod[i][0] = to_string(toSort[i]->get_product()->get_ID());
+        prod[i][1] = toSort[i]->get_product()->get_name();
+        prod[i][2] = to_string(toSort[i]->get_product()->get_price());
+        prod[i][3] = to_string(toSort[i]->get_product()->get_stock());
+    }
     next = nullptr;
 }
 
 SortedProducts::~SortedProducts()
 {
+    for (int i = 0; i < size; i++) {
+        delete[] prod[i];
+    }
     delete[] prod;
 }
 
-itemsToSort** SortedProducts::get_sortedItems()
+string** SortedProducts::get_sortedItems()
 {
     return prod;
 }
 
-void SortedProducts::sortID(char order)
-{
-    // To Do (Either Quick Sort or Insertion Sort)
+int SortedProducts::get_size() const {
+	return size;
 }
 
-void SortedProducts::sortPrice(char order)
-{
-    // To Do (Either Quick Sort or Insertion Sort)
+int SortedProducts::get_timestamp() const {
+	return timestamp;
+}
+
+string SortedProducts::get_order() const {
+	return order;
+}
+
+string SortedProducts::get_key() const {
+	return key;
 }
 
 SortReport::SortReport()
@@ -87,3 +113,4 @@ SortedProducts* SortReport::Rear()
 {
     return rear;
 }
+

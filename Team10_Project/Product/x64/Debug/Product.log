@@ -1,11 +1,2 @@
 ﻿  Core.cpp
-  Counter.cpp
-  Customer.cpp
-  CustomerCart.cpp
-  Operation.cpp
-  Product.cpp
-  SortedProducts.cpp
-  Transaction.cpp
-  Generating Code...
-  LINK : E:\Zewail files and courses\3. Semester 3\Data Structure\Alba7s 3n Pointer\The_Pointer_Hunters-main\Team10_Project\x64\Debug\Product.exe not found or not built by the last incremental link; performing full link
   Product.vcxproj -> E:\Zewail files and courses\3. Semester 3\Data Structure\Alba7s 3n Pointer\The_Pointer_Hunters-main\Team10_Project\x64\Debug\Product.exe

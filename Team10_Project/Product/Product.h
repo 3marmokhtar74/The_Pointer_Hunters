@@ -1,5 +1,6 @@
 #pragma once
 #include <iostream>
+#include "SortedProducts.h"
 using namespace std;
 
 class Product {
@@ -34,5 +35,6 @@ public:
 	Product* Find(int searchedProductID);
 	Product* Get(string getProductName);
 	int Size() const;
+	void ArrayTransform(itemsToSort** ToSort, int size);
 	~ProductList();
 };

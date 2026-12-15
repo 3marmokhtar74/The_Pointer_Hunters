@@ -133,4 +133,16 @@ int ProductList::Size() const {
     return n;
 }
 
+void ProductList::ArrayTransform(itemsToSort** ToSort, int size) {
+    Product* curr = head;
+    int i = 0;
+    while (curr && i < size) {
+        itemsToSort* item = new itemsToSort(curr);
+        ToSort[i] = item;
+        curr = curr->next;
+        i++;
+    }
+    return;
+}
+
 

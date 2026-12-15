@@ -124,14 +124,17 @@
             "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\ostream",
             "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\fstream",
             "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\__msvc_filebuf.hpp",
+            "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\iomanip",
+            "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\xlocmon",
+            "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\xloctime",
             "c:\\program files\\microsoft visual studio\\2022\\community\\vc\\tools\\msvc\\14.44.35207\\include\\string",
             "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\product.h",
+            "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\sortedproducts.h",
             "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\counter.h",
             "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\customer.h",
             "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\customercart.h",
             "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\operation.h",
-            "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\transaction.h",
-            "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\sortedproducts.h"
+            "e:\\zewail files and courses\\3. semester 3\\data structure\\alba7s 3n pointer\\the_pointer_hunters-main\\team10_project\\product\\transaction.h"
         ],
         "ImportedModules": [],
         "ImportedHeaderUnits": []

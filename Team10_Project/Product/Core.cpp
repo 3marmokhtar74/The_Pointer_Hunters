@@ -1,5 +1,6 @@
 #include <iostream>
 #include <fstream>
+#include <iomanip>
 #include <string>
 
 #include "Product.h"
@@ -12,7 +13,8 @@
 using namespace std;
 
 //Functions Headers
-void Sorting(string key, string order, SortReport& report, ProductList& prodList);
+void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time);
+void QuickSort(itemsToSort** arr, int low, int high, char order);
 
 
 int main() {
@@ -53,11 +55,16 @@ int main() {
             file >> id >> name >> category >> price >> stock;
             products.Add(id, name, category, price, stock);
 		}
-        int timer = 0;
+        int timer = -1;
 		file >> EVENTS;
         char op = '/';
+		char type = '/';
         int TS = 0;
-        file >> op >> TS;
+        file >> op;
+		if (op == 'C') {
+			file >> type;
+		}
+		file >> TS;
         while (EVENTS > 0) {
             timer++;
             //1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
@@ -76,10 +83,9 @@ int main() {
                     break;
                 }
                 case 'C': {
-                    int customerID, checkInTime = TS, numItems;
-                    char customerType;
-                    file >> customerType >> customerID >> numItems;
-                    if (customerType == 'R') {
+                    int customerID, numItems;
+                    file >> customerID >> numItems;
+                    if (type == 'R') {
                         CustomerCart* cart = new CustomerCart();
                         for (int j = 0; j < numItems; j++) {
                             int productID, quantity;
@@ -89,10 +95,10 @@ int main() {
                                 cart->Push(product, quantity);
                             }
                         }
-                        Customer* customer = new Customer(customerID, R, checkInTime, cart, numItems);
+                        Customer* customer = new Customer(customerID, R, TS, cart, numItems);
                         customers.push_front(customer);
                     }
-                    else if (customerType == 'E') {
+                    else if (type == 'E') {
                         CustomerCart* cart = new CustomerCart();
                         for (int j = 0; j < numItems; j++) {
                             int productID, quantity;
@@ -102,10 +108,10 @@ int main() {
                                 cart->Push(product, quantity);
                             }
                         }
-                        Customer* customer = new Customer(customerID, E, checkInTime, cart, numItems);
+                        Customer* customer = new Customer(customerID, E, TS, cart, numItems);
                         customers.push_front(customer);
                     }
-                    operations.enqueue("C " + to_string(checkInTime) + " " + to_string(customerID) + " " + customerType + " " + to_string(numItems));
+                    operations.enqueue("C " + to_string(TS) + " " + to_string(customerID) + " " + type + " " + to_string(numItems));
                     break;
                 }
                 case 'D': {
@@ -148,8 +154,10 @@ int main() {
                     break;
                 }
                 case 'O': {
-                    string key, order;
+                    char key, order;
                     file >> key >> order;
+                    if (key != 'P' && key != 'S') { break; }
+                    Sorting(key, order, sortReport, products, TS);
                     operations.enqueue("O " + to_string(TS) + " " + key + " " + order);
                     break;
                 }
@@ -157,7 +165,9 @@ int main() {
                     int productID, stock;
                     file >> productID >> stock;
                     Product* prod = products.Find(productID);
-                    prod->set_stock(prod->get_stock() + stock);
+                    if (prod) {
+                        prod->set_stock(prod->get_stock() + stock);
+                    }
                     operations.enqueue("R " + to_string(TS) + " " + to_string(productID) + " " + to_string(stock));
                     break;
                 }
@@ -174,11 +184,17 @@ int main() {
                 }
                 default: {
                     cout << "An unindentified operation has been logged with no prior clear instruction for it" << endl;
-                    return;
+                    return 0;
                 }
                 }
                 EVENTS--;
-                if (EVENTS > 0) { file >> op >> TS; }
+                if (EVENTS > 0) { 
+                    file >> op;
+                    if (op == 'C') {
+                        file >> type;
+                    }
+					file >> TS;
+                }
                 else { TS = 0; }
             }
             //4. Automatically escalate the waiting Regular customers whose waiting time exceeds AutoE.
@@ -188,7 +204,7 @@ int main() {
 
         }
         file.close();
-        while (!customers.isEmpty()) {
+        /*while (!customers.isEmpty()) {
             timer++;
             //Note: You may copy your previous work up to here, since it is the same but just until all customers finish their purchases.
             // 
@@ -201,6 +217,57 @@ int main() {
             // 
             //5. Assign the available counters to customers(starting with the Express customers), deducting the stock of each assigned customer.
             //
+        }*/
+
+		ofstream outputFile("output.txt");
+        if (outputFile.is_open()) {
+			// Note: <iomanip> is included to use setw() for formatting output, setw() sets the width of the next output field, and left aligns the output within that field.
+            outputFile << left
+                << setw(5) << "FT"
+                << setw(5) << "ID"
+                << setw(5) << "CT"
+                << setw(5) << "WT"
+                << setw(5) << "ST"
+                << setw(8) << "ITEMS"
+                << setw(8) << "TOTAL"
+                << setw(10) << "STATUS" << '\n';
+
+            outputFile << string(51, '-') << '\n';
+
+			outputFile << left << setw(5) << "Data" << '\n';
+
+            outputFile << "\n--- Operations Log ---\n";
+            
+			while (!sortReport.IsEmpty()) {
+				SortedProducts* sortedProducts = sortReport.Front();
+				int time = sortedProducts->get_timestamp();
+				string order = sortedProducts->get_order();
+				string key = sortedProducts->get_key();
+				string** sortedItems = sortedProducts->get_sortedItems();
+				int size = sortedProducts->get_size();
+				outputFile << "\n--- Sort Report (t=" << time << "): " << key << ", " << order << " ---\n";
+				for (int i = 0; i < size; i++) {
+					outputFile << left
+						<< setw(8) << sortedItems[i][0]
+						<< setw(15) << sortedItems[i][1]
+						<< setw(10) << sortedItems[i][2]
+						<< setw(10) << sortedItems[i][3] << '\n';
+				}
+                sortReport.Dequeue();
+			}
+
+            // Statistics
+            /*outputFile << "\n--- Statistics ---\n";
+            outputFile << "Customers: " << customers << '\n';
+            outputFile << "Served: " << served << ", Unserved: " << unserved
+                << ", Left: " << leftCustomers << '\n';
+            outputFile << "Counters: " << counters << '\n';
+            outputFile << "Avg Wait = " << avgWait << ", Avg Service = " << avgService << '\n';
+            outputFile << "Transactions: " << transactions << ", Undone: " << undone
+                << ", Revenue: " << revenue << '\n';
+            outputFile << "Rejected units: " << rejectedUnits << '\n';*/
+
+			outputFile.close();
         }
     }
     else {
@@ -215,8 +282,102 @@ int main() {
     }
 }
 
-void Sorting(string key, string order, SortReport& report, ProductList& prodList) {
+void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time) {
     int size = prodList.Size();
-    SortedProducts* ToSort = new SortedProducts(size);
+    itemsToSort** ToSort = new itemsToSort*[size];
+    prodList.ArrayTransform(ToSort, size);
+    if (key == 'P') {
+		// Quick Sort
+		QuickSort(ToSort, 0, size - 1, order);
+    }
+    else{
+		//Insertion Sort
+        if (order == 'A') {
+            for (int i = 1; i < size; i++) {
+                itemsToSort* val = ToSort[i];
+                int idx = i;
+                for (int j = i - 1; j >= 0; j--) {
+                    if (val->get_product()->get_stock() >= ToSort[j]->get_product()->get_stock()) {
+                        break;
+                    }
+                    ToSort[j + 1] = ToSort[j];
+                    idx--;
+                }
+                ToSort[idx] = val;
+            }
+        }
+        else {
+            for (int i = 1; i < size; i++) {
+                itemsToSort* val = ToSort[i];
+                int idx = i;
+                for (int j = i - 1; j >= 0; j--) {
+                    if (val->get_product()->get_stock() <= ToSort[j]->get_product()->get_stock()) {
+                        break;
+                    }
+                    ToSort[j + 1] = ToSort[j];
+                    idx--;
+                }
+                ToSort[idx] = val;
+            }
+        }
+    }
 
+	for (int i = 0; i < size; i++) {
+		cout << ToSort[i]->get_product()->get_ID() << " " << ToSort[i]->get_product()->get_name() << " " << ToSort[i]->get_product()->get_category() << " " << ToSort[i]->get_product()->get_price() << " " << ToSort[i]->get_product()->get_stock() << endl;
+	}
+	SortedProducts* sortedProducts = new SortedProducts(ToSort, size, time, key, order);
+
+	report.Enqueue(sortedProducts);
+
+}
+void QuickSort(itemsToSort** arr, int low, int high, char order) {
+    if (order == 'A') {
+        if (low >= high) { return; }
+
+        int pivot = arr[high]->get_product()->get_price();
+        int i = - 1;
+
+        for (int j = low; j < high; j++) {
+			if (i == -1 && arr[j]->get_product()->get_price() >= pivot) {
+				i = j;
+			}
+			else if (i != -1 && arr[j]->get_product()->get_price() <= pivot) {
+				itemsToSort* temp = arr[i];
+				arr[i] = arr[j];
+				arr[j] = temp;
+				i++;
+			}
+        }
+        if (i == -1) { i = high; }
+        itemsToSort* temp = arr[i];
+        arr[i] = arr[high];
+        arr[high] = temp;
+
+        QuickSort(arr, low, i - 1, order);
+        QuickSort(arr, i + 1, high, order);
+    }
+    else {
+		if (low >= high) { return; }
+		int pivot = arr[high]->get_product()->get_price();
+		int i = -1;
+		for (int j = low; j < high; j++) {
+			if (i == -1 && arr[j]->get_product()->get_price() <= pivot) {
+				i = j;
+			}
+			else if (i != -1 && arr[j]->get_product()->get_price() >= pivot) {
+				itemsToSort* temp = arr[i];
+				arr[i] = arr[j];
+				arr[j] = temp;
+				i++;
+			}
+		}
+		if (i == -1) { i = high; }
+		itemsToSort* temp = arr[i];
+		arr[i] = arr[high];
+		arr[high] = temp;
+		QuickSort(arr, low, i - 1, order);
+		QuickSort(arr, i + 1, high, order);
+
+    }
+    
 }
