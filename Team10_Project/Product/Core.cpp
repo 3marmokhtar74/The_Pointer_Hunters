@@ -58,6 +58,17 @@ int main() {
             products.Add(id, name, category, price, stock);
 		}
         int timer = -1;
+        // MY CODE THAT I HAVE MARKED WITH A LONG LONG COMMENT TO BE ABLE TO VISUALLY LOCATE IT BECAUSE I AM BLIND
+        // Per-counter runtime state (0 = closed, 1 = open, 2 = on break)
+        int* regState = new int[NoOfCounters]();
+        int* regServed = new int[NoOfCounters]();
+        int* regBreakEnd = new int[NoOfCounters]();
+        Customer** regCurrent = new Customer * [NoOfCounters]();   // customer in service (nullptr = idle)
+        int* expState = new int[NoOfCounters]();
+        int* expServed = new int[NoOfCounters]();
+        int* expBreakEnd = new int[NoOfCounters]();
+        int nextTransactionNo = 1;
+        // AND NOW THIS LONG LONG LINE MARKS THE END OF MY CODE THAT I WANT TO LACATE VISUALLY
 		file >> EVENTS;
         char op = '/';
 		char type = '/';
@@ -69,10 +80,47 @@ int main() {
 		file >> TS;
         while (EVENTS > 0) {
             timer++;
-            //1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
-            // 
+            // 1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
+            // I SWEAR IF THIS LINE IS REMOVED I WON'T KNOW WHICH PART IS MY CODE
+            for (int i = 0; i < regConunters; i++) {
+                Customer* c = regCurrent[i];
+                if (regState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
+                    c->mark_done();
+                    transactions.push(nextTransactionNo++, c);
+                    regCurrent[i] = nullptr;
+                    regServed[i]++;
+                    if (regServed[i] >= regularCounters[i]->get_break_time()) {
+                        regState[i] = 2;
+                        regBreakEnd[i] = timer + regularCounters[i]->get_break_duration();
+                        regServed[i] = 0;
+                    }
+                }
+            }
+            for (int i = 0; i < expCounters; i++) {
+                Customer* c = expressCounter[i]->get_customerToServe();
+                if (expState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
+                    c->mark_done();
+                    transactions.push(nextTransactionNo++, c);
+                    expressCounter[i]->set_customerToServe(nullptr);
+                    expServed[i]++;
+                    if (expServed[i] >= expressCounter[i]->get_break_time()) {
+                        expState[i] = 2;
+                        expBreakEnd[i] = timer + expressCounter[i]->get_break_duration();
+                        expServed[i] = 0;
+                    }
+                }
+            }
             //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
-            // 
+            // EVEN WITH THE LINE EXISTING I STILL CAN'T SEE IT
+            for (int i = 0; i < regConunters; i++) {
+                if (regState[i] == 2 && regBreakEnd[i] == timer) { regState[i] = 1; }
+                else if (regState[i] == 0 && regularCounters[i]->get_open_time() == timer) { regState[i] = 1; }
+            }
+            for (int i = 0; i < expCounters; i++) {
+                if (expState[i] == 2 && expBreakEnd[i] == timer) { expState[i] = 1; }
+                else if (expState[i] == 0 && expressCounter[i]->get_open_time() == timer) { expState[i] = 1; }
+            }
+            // NOW HERE ENDS MY CODE, I AM NOT RESPONSIBLE.. JUST IRRESPONSIBLE IN GENERAL
             while (TS == timer) {
                 switch (op) {
                 case 'A': {
