@@ -16,6 +16,7 @@ using namespace std;
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time);
 void QuickSort(itemsToSort** arr, int low, int high, char order);
 void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe);
+void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG);
 
 
 int main() {
@@ -23,21 +24,21 @@ int main() {
     string line;
     OperationQueue operations;
     ProductList products;
-	Customers customers;
+    Customers customers;
     PriorityQueue expressQueue;
-	TransactionStack transactions;
+    TransactionList transactions;
     SortReport sortReport;
     if (file.is_open())
     {
         int NoOfCounters, PAY, BAG, PE, PS, AutoE, regConunters = 0, expCounters = 0, NoOfProducts, EVENTS;
-		file >> NoOfCounters >> PAY >> BAG >> PE >> PS;
+        file >> NoOfCounters >> PAY >> BAG >> PE >> PS;
         RegularCounter** regularCounters = new RegularCounter * [NoOfCounters];
         ExpressCounter** expressCounter = new ExpressCounter * [NoOfCounters];
         for (int i = 0; i < NoOfCounters; i++) {
             regularCounters[i] = nullptr;
             expressCounter[i] = nullptr;
         }
-        for(int i = 0; i < NoOfCounters; i++) {
+        for (int i = 0; i < NoOfCounters; i++) {
             string counterType;
             int openTime, breakTime, breakDuration;
             file >> counterType >> openTime >> breakTime >> breakDuration;
@@ -49,14 +50,14 @@ int main() {
                 expressCounter[expCounters] = new ExpressCounter(openTime, breakTime, breakDuration);
                 expCounters++;
             }
-		}
-		file >> AutoE >> NoOfProducts;
-        for(int i = 0; i < NoOfProducts; i++) {
+        }
+        file >> AutoE >> NoOfProducts;
+        for (int i = 0; i < NoOfProducts; i++) {
             int id, price, stock;
             string name, category;
             file >> id >> name >> category >> price >> stock;
             products.Add(id, name, category, price, stock);
-		}
+        }
         int timer = -1;
         // MY CODE THAT I HAVE MARKED WITH A LONG LONG COMMENT TO BE ABLE TO VISUALLY LOCATE IT BECAUSE I AM BLIND
         // Per-counter runtime state (0 = closed, 1 = open, 2 = on break)
@@ -69,16 +70,22 @@ int main() {
         int* expBreakEnd = new int[NoOfCounters]();
         int nextTransactionNo = 1;
         // AND NOW THIS LONG LONG LINE MARKS THE END OF MY CODE THAT I WANT TO LACATE VISUALLY
-		file >> EVENTS;
+        file >> EVENTS;
         char op = '/';
-		char type = '/';
+        char type = '/';
         int TS = 0;
         file >> op;
-		if (op == 'C') {
-			file >> type;
-		}
-		file >> TS;
-        while (EVENTS > 0) {
+        if (op == 'C') {
+            file >> type;
+        }
+        file >> TS;
+        while (EVENTS > 0 || timer < 10000) {
+            if (EVENTS == 0) {
+                bool active = false;
+                for (Customer* c = customers.get_head(); c != nullptr; c = c->next)
+                    if (c->get_status() == waiting || c->get_status() == in_service) { active = true; break; }
+                if (!active) break;
+            }
             timer++;
             // 1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
             // I SWEAR IF THIS LINE IS REMOVED I WON'T KNOW WHICH PART IS MY CODE
@@ -86,7 +93,7 @@ int main() {
                 Customer* c = regCurrent[i];
                 if (regState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
                     c->mark_done();
-                    transactions.push(nextTransactionNo++, c);
+                    transactions.push_back(nextTransactionNo++, c);
                     regCurrent[i] = nullptr;
                     regServed[i]++;
                     if (regServed[i] >= regularCounters[i]->get_break_time()) {
@@ -100,7 +107,7 @@ int main() {
                 Customer* c = expressCounter[i]->get_customerToServe();
                 if (expState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
                     c->mark_done();
-                    transactions.push(nextTransactionNo++, c);
+                    transactions.push_back(nextTransactionNo++, c);
                     expressCounter[i]->set_customerToServe(nullptr);
                     expServed[i]++;
                     if (expServed[i] >= expressCounter[i]->get_break_time()) {
@@ -172,7 +179,7 @@ int main() {
                 case 'F': {
                     int productID;
                     file >> productID;
-                    Product* foundProd= products.Find(productID);
+                    Product* foundProd = products.Find(productID);
                     operations.enqueue("[t= " + to_string(TS) + "]", "FIND " + to_string(productID) + " -> " + (foundProd ? "Found" : "Not Found"));
                     break;
                 }
@@ -194,25 +201,25 @@ int main() {
                     file >> productID >> price >> stock;
                     Product* prod = products.Find(productID);
                     if (prod != nullptr) {
-						int oldPrice = prod->get_price();
-						int oldStock = prod->get_stock();
+                        int oldPrice = prod->get_price();
+                        int oldStock = prod->get_stock();
                         bool priceUpdated = prod->set_price(price);
                         bool stockUpdated = prod->set_stock(stock);
-						if (!priceUpdated) {
-							prod->set_stock(oldStock);
-							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid price");
-						}
-						else if (!stockUpdated) {
-							prod->set_price(oldPrice);
-							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid stock value");
-						}
-						else {
-							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> OK");
-						}
+                        if (!priceUpdated) {
+                            prod->set_stock(oldStock);
+                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid price");
+                        }
+                        else if (!stockUpdated) {
+                            prod->set_price(oldPrice);
+                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid stock value");
+                        }
+                        else {
+                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> OK");
+                        }
                     }
-					else {
-						operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; product not found");
-					}
+                    else {
+                        operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; product not found");
+                    }
                     break;
                 }
                 case 'O': {
@@ -231,9 +238,9 @@ int main() {
                         operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> " + (updated ? "OK" : "Rejected; invalid stock value"));
                     }
                     else {
-						operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> Rejected; product not found");
+                        operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> Rejected; product not found");
                     }
-                    
+
                     break;
                 }
                 case 'U': {
@@ -242,7 +249,7 @@ int main() {
                     break;
                 }
                 case 'Z': {
-                    transactions.pop();
+                    transactions.pop_back();
                     operations.enqueue("[t= " + to_string(TS) + "]", "Z");
                     break;
                 }
@@ -252,39 +259,39 @@ int main() {
                 }
                 }
                 EVENTS--;
-                if (EVENTS > 0) { 
+                if (EVENTS > 0) {
                     file >> op;
                     if (op == 'C') {
                         file >> type;
                     }
-					file >> TS;
+                    file >> TS;
                 }
                 else { TS = 0; }
             }
 
             auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
-            //5. Assign the available counters to customers(starting with the Express customers), deducting the stock of each assigned customer.
-            //
+            // assign the available counters to customers starting with express and deduct the stock
+            assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
 
         }
         file.close();
         /*while (!customers.isEmpty()) {
             timer++;
             //Note: You may copy your previous work up to here, since it is the same but just until all customers finish their purchases.
-            // 
-            // 
-            //1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
-            // 
-            //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
-            // 
-            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
-            //5. Assign the available counters to customers(starting with the Express customers), deducting the stock of each assigned customer.
             //
+            //
+            //1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
+            //
+            //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
+            //
+            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
+            // assign the available counters to customers starting with express and deduct the stock
+            assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
         }*/
 
-		ofstream outputFile("output.txt");
+        ofstream outputFile("output.txt");
         if (outputFile.is_open()) {
-			// Note: <iomanip> is included to use setw() for formatting output, setw() sets the width of the next output field, and left aligns the output within that field.
+            // Note: <iomanip> is included to use setw() for formatting output, setw() sets the width of the next output field, and left aligns the output within that field.
             outputFile << left
                 << setw(5) << "FT"
                 << setw(5) << "ID"
@@ -297,35 +304,38 @@ int main() {
 
             outputFile << string(51, '-') << '\n';
 
-			outputFile << left << setw(5) << "Data" << '\n';
+            for (Customer* c = customers.get_head(); c != nullptr; c = c->next) {
+                string st = (c->get_status() == done) ? "Done" : (c->get_status() == left_store) ? "Left" : (c->get_status() == unserved) ? "Unserved" : (c->get_status() == in_service) ? "In Service" : "Waiting";
+                outputFile << left << setw(5) << c->get_finish_time() << setw(5) << c->get_id() << setw(5) << c->get_check_in_time() << setw(5) << c->get_waiting_time() << setw(5) << c->get_service_time() << setw(8) << c->get_accepted_items() << setw(8) << c->get_bill_total() << setw(10) << st << '\n';
+            }
 
             outputFile << "\n--- Operations Log ---\n";
             while (!operations.isEmpty()) {
                 string timestamp = operations.FrontOpTime();
                 outputFile << left
-					<< setw(8) << timestamp << " ";
-				string op = operations.FrontOpLine();
-				outputFile << op << '\n';
-				operations.dequeue();
+                    << setw(8) << timestamp << " ";
+                string op = operations.FrontOpLine();
+                outputFile << op << '\n';
+                operations.dequeue();
             }
-            
-			while (!sortReport.IsEmpty()) {
-				SortedProducts* sortedProducts = sortReport.Front();
-				int time = sortedProducts->get_timestamp();
-				string order = sortedProducts->get_order();
-				string key = sortedProducts->get_key();
-				string** sortedItems = sortedProducts->get_sortedItems();
-				int size = sortedProducts->get_size();
-				outputFile << "\n--- Sort Report (t=" << time << "): " << key << ", " << order << " ---\n";
-				for (int i = 0; i < size; i++) {
-					outputFile << left
-						<< setw(8) << sortedItems[i][0]
-						<< setw(15) << sortedItems[i][1]
-						<< setw(10) << sortedItems[i][2]
-						<< setw(10) << sortedItems[i][3] << '\n';
-				}
+
+            while (!sortReport.IsEmpty()) {
+                SortedProducts* sortedProducts = sortReport.Front();
+                int time = sortedProducts->get_timestamp();
+                string order = sortedProducts->get_order();
+                string key = sortedProducts->get_key();
+                string** sortedItems = sortedProducts->get_sortedItems();
+                int size = sortedProducts->get_size();
+                outputFile << "\n--- Sort Report (t=" << time << "): " << key << ", " << order << " ---\n";
+                for (int i = 0; i < size; i++) {
+                    outputFile << left
+                        << setw(8) << sortedItems[i][0]
+                        << setw(15) << sortedItems[i][1]
+                        << setw(10) << sortedItems[i][2]
+                        << setw(10) << sortedItems[i][3] << '\n';
+                }
                 sortReport.Dequeue();
-			}
+            }
 
             // Statistics
             /*outputFile << "\n--- Statistics ---\n";
@@ -338,11 +348,11 @@ int main() {
                 << ", Revenue: " << revenue << '\n';
             outputFile << "Rejected units: " << rejectedUnits << '\n';*/
 
-			outputFile.close();
+            outputFile.close();
         }
     }
     else {
-		cout << "Unable to open file" << endl;
+        cout << "Unable to open file" << endl;
     }
 }
 
@@ -384,14 +394,14 @@ void auto_escalate(Customers& customers, RegularCounter** regularCounters, int r
 }
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time) {
     int size = prodList.Size();
-    itemsToSort** ToSort = new itemsToSort*[size];
+    itemsToSort** ToSort = new itemsToSort * [size];
     prodList.ArrayTransform(ToSort, size);
     if (key == 'P') {
-		// Quick Sort
-		QuickSort(ToSort, 0, size - 1, order);
+        // Quick Sort
+        QuickSort(ToSort, 0, size - 1, order);
     }
-    else{
-		//Insertion Sort
+    else {
+        //Insertion Sort
         if (order == 'A') {
             for (int i = 1; i < size; i++) {
                 itemsToSort* val = ToSort[i];
@@ -421,9 +431,9 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
             }
         }
     }
-	SortedProducts* sortedProducts = new SortedProducts(ToSort, size, time, key, order);
+    SortedProducts* sortedProducts = new SortedProducts(ToSort, size, time, key, order);
 
-	report.Enqueue(sortedProducts);
+    report.Enqueue(sortedProducts);
 
 }
 void QuickSort(itemsToSort** arr, int low, int high, char order) {
@@ -431,18 +441,18 @@ void QuickSort(itemsToSort** arr, int low, int high, char order) {
         if (low >= high) { return; }
 
         int pivot = arr[high]->get_product()->get_price();
-        int i = - 1;
+        int i = -1;
 
         for (int j = low; j < high; j++) {
-			if (i == -1 && arr[j]->get_product()->get_price() >= pivot) {
-				i = j;
-			}
-			else if (i != -1 && arr[j]->get_product()->get_price() <= pivot) {
-				itemsToSort* temp = arr[i];
-				arr[i] = arr[j];
-				arr[j] = temp;
-				i++;
-			}
+            if (i == -1 && arr[j]->get_product()->get_price() >= pivot) {
+                i = j;
+            }
+            else if (i != -1 && arr[j]->get_product()->get_price() <= pivot) {
+                itemsToSort* temp = arr[i];
+                arr[i] = arr[j];
+                arr[j] = temp;
+                i++;
+            }
         }
         if (i == -1) { i = high; }
         itemsToSort* temp = arr[i];
@@ -453,27 +463,96 @@ void QuickSort(itemsToSort** arr, int low, int high, char order) {
         QuickSort(arr, i + 1, high, order);
     }
     else {
-		if (low >= high) { return; }
-		int pivot = arr[high]->get_product()->get_price();
-		int i = -1;
-		for (int j = low; j < high; j++) {
-			if (i == -1 && arr[j]->get_product()->get_price() <= pivot) {
-				i = j;
-			}
-			else if (i != -1 && arr[j]->get_product()->get_price() >= pivot) {
-				itemsToSort* temp = arr[i];
-				arr[i] = arr[j];
-				arr[j] = temp;
-				i++;
-			}
-		}
-		if (i == -1) { i = high; }
-		itemsToSort* temp = arr[i];
-		arr[i] = arr[high];
-		arr[high] = temp;
-		QuickSort(arr, low, i - 1, order);
-		QuickSort(arr, i + 1, high, order);
+        if (low >= high) { return; }
+        int pivot = arr[high]->get_product()->get_price();
+        int i = -1;
+        for (int j = low; j < high; j++) {
+            if (i == -1 && arr[j]->get_product()->get_price() <= pivot) {
+                i = j;
+            }
+            else if (i != -1 && arr[j]->get_product()->get_price() >= pivot) {
+                itemsToSort* temp = arr[i];
+                arr[i] = arr[j];
+                arr[j] = temp;
+                i++;
+            }
+        }
+        if (i == -1) { i = high; }
+        itemsToSort* temp = arr[i];
+        arr[i] = arr[high];
+        arr[high] = temp;
+        QuickSort(arr, low, i - 1, order);
+        QuickSort(arr, i + 1, high, order);
 
     }
-    
+
+}
+
+// assign customers to counters express first and deduct the stock
+void startServing(Customer* c, int timer, int counterNo, int PAY, int BAG) {
+    int accepted = 0, rejected = 0, bill = 0;
+    Cart* item = c->get_cart()->Top();
+    while (item != nullptr) {
+        Product* prod = item->get_product();
+        int want = item->get_quantity();
+        int take = want;
+        if (take > prod->get_stock()) take = prod->get_stock();
+        if (take < 0) take = 0;
+        prod->set_stock(prod->get_stock() - take);
+        accepted += take;
+        rejected += want - take;
+        bill += take * prod->get_price();
+        item = item->next;
+    }
+    int service = PAY + BAG * accepted;
+    if (service < 1) service = 1;
+    c->start_service(timer, counterNo, accepted, rejected, bill, service);
+}
+
+void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG) {
+    // put the new waiting customers in queues first
+    Customer* c = customers.get_head();
+    while (c != nullptr) {
+        if (c->get_status() == waiting && c->get_counter_index() == -1) {
+            if ((c->get_type() == E && expCountersCount > 0) || regCountersCount == 0) {
+                expressQueue.enqueue(c, c->get_priority_score());
+                c->set_counter_index(-2);
+            }
+            else {
+                int best = 0;
+                for (int i = 1; i < regCountersCount; i++) {
+                    if (regularCounters[i]->get_queue()->size() < regularCounters[best]->get_queue()->size())
+                        best = i;
+                }
+                regularCounters[best]->get_queue()->enqueue(c);
+                c->set_counter_index(best);
+            }
+        }
+        c = c->next;
+    }
+
+    // express counters
+    for (int i = 0; i < expCountersCount; i++) {
+        if (expState[i] != 1) continue;
+        if (expressCounters[i]->get_customerToServe() != nullptr) continue;
+        while (!expressQueue.isEmpty() && expressQueue.peek()->get_status() != waiting)
+            expressQueue.dequeue();
+        if (expressQueue.isEmpty()) break;
+        Customer* cust = expressQueue.peek();
+        expressQueue.dequeue();
+        expressCounters[i]->set_customerToServe(cust);
+        startServing(cust, timer, regCountersCount + i, PAY, BAG);
+    }
+
+    // regular counters
+    for (int i = 0; i < regCountersCount; i++) {
+        if (regState[i] != 1 || regCurrent[i] != nullptr) continue;
+        RegularCounterQueue* q = regularCounters[i]->get_queue();
+        while (!q->isEmpty() && q->front()->get_status() != waiting) q->dequeue();
+        if (q->isEmpty()) continue;
+        Customer* cust = q->front();
+        q->dequeue();
+        regCurrent[i] = cust;
+        startServing(cust, timer, i, PAY, BAG);
+    }
 }
