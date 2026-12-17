@@ -1,6 +1,11 @@
 FT   ID   CT   WT   ST   ITEMS   TOTAL   STATUS    
 ---------------------------------------------------
-Data 
+17   6    10   3    4    2       12      Done      
+14   5    6    3    5    3       66      Done      
+10   4    2    3    5    3       94      Done      
+5    3    1    0    4    2       24      Done      
+5    2    0    0    5    3       60      Done      
+9    1    0    2    7    5       59      Done      
 
 --- Operations Log ---
 [t= 1]   ADD 306 Yogurt -> OK
@@ -16,15 +21,15 @@ Data
 
 --- Sort Report (t=3): Price, Descending ---
 305     Rice           50        14        
-302     Cake           35        16        
+302     Cake           35        15        
 306     Yogurt         22        18        
-303     Tea            20        25        
-304     Soap           12        30        
-301     Eggs           6         40        
+303     Tea            20        22        
+304     Soap           12        28        
+301     Eggs           6         36        
 
 --- Sort Report (t=16): Stock, Ascending ---
-305     Rice           50        14        
-306     Yogurt         22        18        
+306     Yogurt         22        13        
+305     Rice           50        13        
 303     Tea            24        20        
-302     Cake           35        22        
-301     Eggs           6         40        
+302     Cake           35        21        
+301     Eggs           6         34        

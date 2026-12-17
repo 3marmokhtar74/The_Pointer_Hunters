@@ -5,18 +5,18 @@
 
 std::string Transaction::statusToString(CustomerStatus status) {
     switch (status) {
-        case CustomerStatus::waiting:
-            return "Waiting";
-        case CustomerStatus::in_service:
-            return "In Service";
-        case CustomerStatus::done:
-            return "Done";
-        case CustomerStatus::left_store:
-            return "Left Store";
-        case CustomerStatus::unserved:
-            return "Unserved";
-        default:
-            return "Unknown";
+    case CustomerStatus::waiting:
+        return "Waiting";
+    case CustomerStatus::in_service:
+        return "In Service";
+    case CustomerStatus::done:
+        return "Done";
+    case CustomerStatus::left_store:
+        return "Left Store";
+    case CustomerStatus::unserved:
+        return "Unserved";
+    default:
+        return "Unknown";
     }
 }
 
@@ -38,7 +38,11 @@ Transaction::Transaction(int transactionNo, Customer* c)
     undone(c->is_undone())
 {
     next = nullptr;
-	prev = nullptr;
+    prev = nullptr;
+}
+
+// ---- THE MISSING FUNCTION (fixes LNK2019 ~Transaction) ----
+Transaction::~Transaction() {
 }
 
 int Transaction::getTransactionNo() const {

@@ -27,7 +27,7 @@ public:
     Transaction(int transactionNo, Customer* c);
     ~Transaction();
 
-	std::string statusToString(CustomerStatus status);
+    std::string statusToString(CustomerStatus status);
 
     int getTransactionNo() const;
     int getCustomerID() const;

@@ -24,47 +24,47 @@ Customer::~Customer()
 {
     delete cart;
 }
-int Customer::get_id() const { 
-    return id; 
+int Customer::get_id() const {
+    return id;
 }
-CustomerType Customer::get_type() const { 
-    return type; 
+CustomerType Customer::get_type() const {
+    return type;
 }
-int Customer::get_check_in_time() const { 
-    return check_in_time; 
+int Customer::get_check_in_time() const {
+    return check_in_time;
 }
-CustomerCart* Customer::get_cart() const { 
-    return cart; 
+CustomerCart* Customer::get_cart() const {
+    return cart;
 }
-int Customer::get_num_items() const { 
-    return num_items; 
+int Customer::get_num_items() const {
+    return num_items;
 }
-CustomerStatus Customer::get_status() const { 
-    return status; 
+CustomerStatus Customer::get_status() const {
+    return status;
 }
 int Customer::get_start_time() const {
-	return start_time;
+    return start_time;
 }
-int Customer::get_waiting_time() const { 
-    return waiting_time; 
+int Customer::get_waiting_time() const {
+    return waiting_time;
 }
-int Customer::get_service_time() const { 
-    return service_time; 
+int Customer::get_service_time() const {
+    return service_time;
 }
-int Customer::get_finish_time() const { 
-    return finish_time; 
+int Customer::get_finish_time() const {
+    return finish_time;
 }
-int Customer::get_accepted_items() const { 
-    return accepted_items; 
+int Customer::get_accepted_items() const {
+    return accepted_items;
 }
 int Customer::get_rejected_units() const {
-    return rejected_units; 
+    return rejected_units;
 }
-int Customer::get_bill_total() const { 
-    return bill_total; 
+int Customer::get_bill_total() const {
+    return bill_total;
 }
-int Customer::get_counter_index() const { 
-    return counter_index; 
+int Customer::get_counter_index() const {
+    return counter_index;
 }
 bool Customer::is_undone() {
     return undone;
@@ -93,11 +93,11 @@ void Customer::set_rejected_units(int rejected) {
 void Customer::set_counter_index(int index) {
     counter_index = index;
 }
-void Customer::mark_done() { 
-    status = done; 
+void Customer::mark_done() {
+    status = done;
 }
-void Customer::mark_left() { 
-    status = left_store; 
+void Customer::mark_left() {
+    status = left_store;
 }
 void Customer::mark_unserved(int rejected)
 {
@@ -116,6 +116,11 @@ void Customer::mark_undone() {
 Customers::Customers() {
     head = nullptr;
     tail = nullptr;
+}
+
+// ---- THE MISSING FUNCTION (fixes LNK2019 get_head) ----
+Customer* Customers::get_head() {
+    return head;
 }
 
 bool Customers::isEmpty() const {
