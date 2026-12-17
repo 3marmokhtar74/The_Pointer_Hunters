@@ -42,6 +42,9 @@ int Customer::get_num_items() const {
 CustomerStatus Customer::get_status() const { 
     return status; 
 }
+int Customer::get_start_time() const {
+	return start_time;
+}
 int Customer::get_waiting_time() const { 
     return waiting_time; 
 }

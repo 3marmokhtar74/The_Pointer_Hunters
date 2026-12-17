@@ -35,6 +35,7 @@ public:
     CustomerCart* get_cart() const;
     int get_num_items() const;
     CustomerStatus get_status() const;
+	int get_start_time() const;
     int get_waiting_time() const;
     int get_service_time() const;
     int get_finish_time() const;
