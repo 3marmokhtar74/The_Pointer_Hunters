@@ -1,5 +1,7 @@
 #pragma once
+#include <iostream>
 #include "Customer.h"
+using namespace std;
 
 class R_Counter {
 private:
@@ -13,6 +15,7 @@ public:
 class RegularCounterQueue {
 private:
     R_Counter* list;
+    void displayReverse(R_Counter* node, ostream& out, bool& first) const;
 
 public:
     RegularCounterQueue();
@@ -25,8 +28,12 @@ public:
     void dequeue();
     Customer* front() const;
     Customer* rear() const;
-};
 
+    // Encapsulated operations for Interactive Mode & Smart Lane Switching (no R_Counter* exposed)
+    bool removeById(int customerId);
+    void traverse(void (*visit)(Customer*, void*), void* context) const;
+    void displayTo(ostream& out) const;
+};
 
 class PriorityNode {
 private:
@@ -50,21 +57,24 @@ public:
     void dequeue();
     Customer* peek() const;
     int peekPriority() const;
+
+    // Encapsulated print method for Interactive Mode
+    void displayTo(ostream& out) const;
 };
 
 class RegularCounter {
 private:
-	int open_time;
-	int break_time;
-	int break_duration;
-	RegularCounterQueue* queue = nullptr;
+    int open_time;
+    int break_time;
+    int break_duration;
+    RegularCounterQueue* queue;
 public:
     RegularCounter(int open, int break_t, int break_d);
-	~RegularCounter();
+    ~RegularCounter();
     int get_open_time() const;
     int get_break_time() const;
     int get_break_duration() const;
-	RegularCounterQueue* get_queue();
+    RegularCounterQueue* get_queue();
 };
 
 class ExpressCounter {
@@ -72,15 +82,13 @@ private:
     int open_time;
     int break_time;
     int break_duration;
-	Customer* customerToServe;
+    Customer* customerToServe;
 public:
     ExpressCounter(int open, int break_t, int break_d);
-	~ExpressCounter();
+    ~ExpressCounter();
     int get_open_time() const;
     int get_break_time() const;
     int get_break_duration() const;
     Customer* get_customerToServe();
-	void set_customerToServe(Customer* c);
+    void set_customerToServe(Customer* c);
 };
-
-

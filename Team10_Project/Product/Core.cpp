@@ -10,6 +10,8 @@
 #include "Operation.h"
 #include "Transaction.h"
 #include "SortedProducts.h"
+#include "InteractiveMode.h"
+#include "SmartLaneSwitch.h"
 using namespace std;
 
 //Functions Headers
@@ -17,9 +19,65 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
 void QuickSort(itemsToSort** arr, int low, int high, char order);
 void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe);
 void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG);
+void startServing(Customer* c, int timer, int counterNo, int PAY, int BAG);
 
+// Zero-copy low/zero stock callback for Interactive Console Mode
+void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
+    ProductList* prodList = static_cast<ProductList*>(ctx);
+    if (prodList == nullptr) {
+        out << "(none)";
+        return;
+    }
+    int size = prodList->Size();
+    if (size <= 0) {
+        out << "(none)";
+        return;
+    }
+    itemsToSort** arr = new itemsToSort*[size];
+    prodList->ArrayTransform(arr, size);
+
+    bool anyLow = false;
+    for (int i = 0; i < size; i++) {
+        if (arr[i] == nullptr) {
+            continue;
+        }
+        Product* prod = arr[i]->get_product();
+        if (prod != nullptr && prod->get_stock() <= lowLimit) {
+            if (anyLow) {
+                out << ", ";
+            }
+            // Note: Uses Product::get_id() and Product::get_name() matching get_price()/get_stock() style
+            out << prod->get_ID() << " " << prod->get_name() << " (" << prod->get_stock() << ")";
+            if (prod->get_stock() == 0) {
+                out << " [OUT]";
+            }
+            anyLow = true;
+        }
+    }
+    delete[] arr;
+
+    if (!anyLow) {
+        out << "(none)";
+    }
+}
+
+struct SwitchServeContext {
+    int pay;
+    int bag;
+};
+
+void switchServeAdapter(Customer* c, int effectiveTime, int counterNo, void* ctx) {
+    SwitchServeContext* sctx = static_cast<SwitchServeContext*>(ctx);
+    if (sctx == nullptr || c == nullptr) {
+        return;
+    }
+    startServing(c, effectiveTime, counterNo, sctx->pay, sctx->bag);
+}
 
 int main() {
+    InteractiveConsole console(10);
+    console.askRunMode();
+
     ifstream file("input3.txt");
     string line;
     OperationQueue operations;
@@ -59,7 +117,6 @@ int main() {
             products.Add(id, name, category, price, stock);
         }
         int timer = -1;
-        // MY CODE THAT I HAVE MARKED WITH A LONG LONG COMMENT TO BE ABLE TO VISUALLY LOCATE IT BECAUSE I AM BLIND
         // Per-counter runtime state (0 = closed, 1 = open, 2 = on break)
         int* regState = new int[NoOfCounters]();
         int* regServed = new int[NoOfCounters]();
@@ -69,18 +126,50 @@ int main() {
         int* expServed = new int[NoOfCounters]();
         int* expBreakEnd = new int[NoOfCounters]();
         int nextTransactionNo = 1;
-        // AND NOW THIS LONG LONG LINE MARKS THE END OF MY CODE THAT I WANT TO LACATE VISUALLY
+        int doneCount = 0;
+        int transactionCount = 0;
+
+        DistanceTable distTable(NoOfCounters);
+        bool hasDistanceTable = false;
+        bool checkedDistanceTable = false;
+        int switchThreshold = 5;
+        if (AutoE > 2) {
+            switchThreshold = AutoE / 2;
+        }
+        SmartLaneSwitcher laneSwitcher(switchThreshold);
+
         file >> EVENTS;
         char op = '/';
         char type = '/';
         int TS = 0;
-        file >> op;
-        if (op == 'C') {
-            file >> type;
+        if (EVENTS > 0) {
+            file >> op;
+            if (op == 'C') {
+                file >> type;
+            }
+            file >> TS;
         }
-        file >> TS;
         while (EVENTS > 0 || timer < 10000) {
             if (EVENTS == 0) {
+                if (!checkedDistanceTable) {
+                    checkedDistanceTable = true;
+                    int firstDist = 0;
+                    if (file >> firstDist) {
+                        distTable.setDistance(0, 0, firstDist);
+                        for (int r = 0; r < NoOfCounters; r++) {
+                            for (int cIdx = 0; cIdx < NoOfCounters; cIdx++) {
+                                if (r == 0 && cIdx == 0) {
+                                    continue;
+                                }
+                                int d = 0;
+                                if (file >> d) {
+                                    distTable.setDistance(r, cIdx, d);
+                                }
+                            }
+                        }
+                        hasDistanceTable = true;
+                    }
+                }
                 bool active = false;
                 for (Customer* c = customers.get_head(); c != nullptr; c = c->next)
                     if (c->get_status() == waiting || c->get_status() == in_service) { active = true; break; }
@@ -88,12 +177,13 @@ int main() {
             }
             timer++;
             // 1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
-            // I SWEAR IF THIS LINE IS REMOVED I WON'T KNOW WHICH PART IS MY CODE
             for (int i = 0; i < regConunters; i++) {
                 Customer* c = regCurrent[i];
                 if (regState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
                     c->mark_done();
+                    doneCount++;
                     transactions.push_back(nextTransactionNo++, c);
+                    transactionCount++;
                     regCurrent[i] = nullptr;
                     regServed[i]++;
                     if (regServed[i] >= regularCounters[i]->get_break_time()) {
@@ -107,7 +197,9 @@ int main() {
                 Customer* c = expressCounter[i]->get_customerToServe();
                 if (expState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
                     c->mark_done();
+                    doneCount++;
                     transactions.push_back(nextTransactionNo++, c);
+                    transactionCount++;
                     expressCounter[i]->set_customerToServe(nullptr);
                     expServed[i]++;
                     if (expServed[i] >= expressCounter[i]->get_break_time()) {
@@ -118,7 +210,6 @@ int main() {
                 }
             }
             //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
-            // EVEN WITH THE LINE EXISTING I STILL CAN'T SEE IT
             for (int i = 0; i < regConunters; i++) {
                 if (regState[i] == 2 && regBreakEnd[i] == timer) { regState[i] = 1; }
                 else if (regState[i] == 0 && regularCounters[i]->get_open_time() == timer) { regState[i] = 1; }
@@ -127,8 +218,7 @@ int main() {
                 if (expState[i] == 2 && expBreakEnd[i] == timer) { expState[i] = 1; }
                 else if (expState[i] == 0 && expressCounter[i]->get_open_time() == timer) { expState[i] = 1; }
             }
-            // NOW HERE ENDS MY CODE, I AM NOT RESPONSIBLE.. JUST IRRESPONSIBLE IN GENERAL
-            while (TS == timer) {
+            while (EVENTS > 0 && TS == timer) {
                 switch (op) {
                 case 'A': {
                     int id, price, stock;
@@ -250,6 +340,9 @@ int main() {
                 }
                 case 'Z': {
                     transactions.pop_back();
+                    if (transactionCount > 0) {
+                        transactionCount--;
+                    }
                     operations.enqueue("[t= " + to_string(TS) + "]", "Z");
                     break;
                 }
@@ -273,21 +366,24 @@ int main() {
             // assign the available counters to customers starting with express and deduct the stock
             assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
 
+            // Bonus 3: Smart Lane Switching (runs only if optional N x N distance table is present)
+            if (hasDistanceTable) {
+                SwitchServeContext sctx;
+                sctx.pay = PAY;
+                sctx.bag = BAG;
+                laneSwitcher.processSwitching(regularCounters, regConunters, regState, regCurrent,
+                                              expressCounter, expCounters, expState,
+                                              expressQueue, distTable, timer,
+                                              switchServeAdapter, &sctx);
+            }
+
+            // Bonus 1: Interactive Console Mode snapshot at the end of timestep t
+            console.onTimeStepEnd(regularCounters, regConunters, regState, regBreakEnd, regCurrent,
+                                  expressCounter, expCounters, expState, expBreakEnd,
+                                  expressQueue, timer, doneCount, transactionCount,
+                                  printLowStockAdapter, &products);
         }
         file.close();
-        /*while (!customers.isEmpty()) {
-            timer++;
-            //Note: You may copy your previous work up to here, since it is the same but just until all customers finish their purchases.
-            //
-            //
-            //1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
-            //
-            //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
-            //
-            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
-            // assign the available counters to customers starting with express and deduct the stock
-            assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
-        }*/
 
         ofstream outputFile("output.txt");
         if (outputFile.is_open()) {
@@ -337,23 +433,28 @@ int main() {
                 sortReport.Dequeue();
             }
 
-            // Statistics
-            /*outputFile << "\n--- Statistics ---\n";
-            outputFile << "Customers: " << customers << '\n';
-            outputFile << "Served: " << served << ", Unserved: " << unserved
-                << ", Left: " << leftCustomers << '\n';
-            outputFile << "Counters: " << counters << '\n';
-            outputFile << "Avg Wait = " << avgWait << ", Avg Service = " << avgService << '\n';
-            outputFile << "Transactions: " << transactions << ", Undone: " << undone
-                << ", Revenue: " << revenue << '\n';
-            outputFile << "Rejected units: " << rejectedUnits << '\n';*/
-
             outputFile.close();
         }
+        for (int i = 0; i < regConunters; i++) {
+            delete regularCounters[i];
+        }
+        for (int i = 0; i < expCounters; i++) {
+            delete expressCounter[i];
+        }
+        delete[] regularCounters;
+        delete[] expressCounter;
+        delete[] regState;
+        delete[] regServed;
+        delete[] regBreakEnd;
+        delete[] regCurrent;
+        delete[] expState;
+        delete[] expServed;
+        delete[] expBreakEnd;
     }
     else {
         cout << "Unable to open file" << endl;
     }
+    return 0;
 }
 
 void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe) {
@@ -392,6 +493,7 @@ void auto_escalate(Customers& customers, RegularCounter** regularCounters, int r
         cur = cur->next;
     }
 }
+
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time) {
     int size = prodList.Size();
     itemsToSort** ToSort = new itemsToSort * [size];
@@ -436,6 +538,7 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
     report.Enqueue(sortedProducts);
 
 }
+
 void QuickSort(itemsToSort** arr, int low, int high, char order) {
     if (order == 'A') {
         if (low >= high) { return; }

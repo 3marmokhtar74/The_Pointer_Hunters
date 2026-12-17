@@ -39,9 +39,27 @@
     <ClCompile Include="SortedProducts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="InteractiveMode.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ExpressCounter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SmartLaneSwitch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Product.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Transaction.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Operation.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SortedProducts.h">
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="CustomerCart.h">
@@ -53,13 +71,10 @@
     <ClInclude Include="Counter.h">
       <Filter>Source Files</Filter>
     </ClInclude>
-    <ClInclude Include="Transaction.h">
+    <ClInclude Include="InteractiveMode.h">
       <Filter>Source Files</Filter>
     </ClInclude>
-    <ClInclude Include="Operation.h">
-      <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="SortedProducts.h">
+    <ClInclude Include="SmartLaneSwitch.h">
       <Filter>Source Files</Filter>
     </ClInclude>
   </ItemGroup>

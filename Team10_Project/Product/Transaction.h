@@ -39,18 +39,18 @@ public:
 
 class TransactionList {
 private:
-    Transaction* head;   // oldest transaction
-    Transaction* tail;   // most recent transaction (the one Undo cancels)
+    Transaction* head;
+    Transaction* tail;
     int count;
 
 public:
     TransactionList();
     ~TransactionList();
 
-    void push_back(int transactionNo, Customer* customer);  // O(1)
-    void pop_back();                                        // O(1) - undo
+    void push_back(int transactionNo, Customer* customer);
+    void pop_back();
     bool isEmpty() const;
     int size() const;
-    Transaction* get_head() const;   // oldest, traverse with ->next
-    Transaction* get_tail() const;   // newest, traverse with ->prev
+    Transaction* get_head() const;
+    Transaction* get_tail() const;
 };
