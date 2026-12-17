@@ -3,14 +3,30 @@
 #include "Customer.h"
 #include "CustomerCart.h"
 
+std::string Transaction::statusToString(CustomerStatus status) {
+    switch (status) {
+        case CustomerStatus::waiting:
+            return "Waiting";
+        case CustomerStatus::in_service:
+            return "In Service";
+        case CustomerStatus::done:
+            return "Done";
+        case CustomerStatus::left_store:
+            return "Left Store";
+        case CustomerStatus::unserved:
+            return "Unserved";
+        default:
+            return "Unknown";
+    }
+}
+
 Transaction::Transaction(int transactionNo, Customer* c)
     : TransactionNo(transactionNo),
     id(c->get_id()),
     type(c->get_type()),
     check_in_time(c->get_check_in_time()),
-    cart(new CustomerCart(*c->get_cart())),
     num_items(c->get_num_items()),
-    status(c->get_status()),
+    status(statusToString(c->get_status())),
     start_time(c->get_start_time()),
     waiting_time(c->get_waiting_time()),
     service_time(c->get_service_time()),
@@ -22,11 +38,7 @@ Transaction::Transaction(int transactionNo, Customer* c)
     undone(c->is_undone())
 {
     next = nullptr;
-}
-
-Transaction::~Transaction()
-{
-    delete cart;
+	prev = nullptr;
 }
 
 int Transaction::getTransactionNo() const {
@@ -45,59 +57,42 @@ int Transaction::getFinishTime() const {
     return finish_time;
 }
 
-CustomerCart* Transaction::getCart() const {
-    return cart;
-}
-
 double Transaction::getBill() const {
     return bill_total;
 }
 
 
-// TransactionStack
+//////////////////////////////////
+// Transactions Doubly Linked List
+//////////////////////////////////
 
-TransactionStack::TransactionStack()
-{
-    top = nullptr;
-    count = 0;
+TransactionList::TransactionList() : head(nullptr), tail(nullptr), count(0) {}
+
+TransactionList::~TransactionList() {
+    while (!isEmpty()) pop_back();
 }
 
-TransactionStack::~TransactionStack()
-{
-    while (!isEmpty()) {
-        pop();
-    }
-}
-
-void TransactionStack::push(int transactionNo, Customer* customer)
-{
-    Transaction* trn = new Transaction(transactionNo, customer);
-
-    trn->next = top;
-    top = trn;
-
+void TransactionList::push_back(int transactionNo, Customer* customer) {
+    Transaction* t = new Transaction(transactionNo, customer);
+    t->next = nullptr;
+    t->prev = tail;
+    if (tail != nullptr) tail->next = t;
+    else head = t;              // list was empty
+    tail = t;
     count++;
 }
 
-void TransactionStack::pop()
-{
-    if (isEmpty()) {
-        return;
-    }
-
-    Transaction* trn = top;
-    top = top->next;
-
-    delete trn;
+void TransactionList::pop_back() {
+    if (tail == nullptr) return;
+    Transaction* old = tail;
+    tail = tail->prev;
+    if (tail != nullptr) tail->next = nullptr;
+    else head = nullptr;        // list is now empty
+    delete old;
     count--;
 }
 
-bool TransactionStack::isEmpty() const
-{
-    return top == nullptr;
-}
-
-Transaction* TransactionStack::peek() const
-{
-    return top;
-}
+bool TransactionList::isEmpty() const { return head == nullptr; }
+int TransactionList::size() const { return count; }
+Transaction* TransactionList::get_head() const { return head; }
+Transaction* TransactionList::get_tail() const { return tail; }

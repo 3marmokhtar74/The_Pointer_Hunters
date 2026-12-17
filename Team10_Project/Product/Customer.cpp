@@ -227,5 +227,3 @@ Customers::~Customers() {
 
     tail = nullptr;
 }
-
-

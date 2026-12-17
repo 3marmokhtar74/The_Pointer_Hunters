@@ -8,9 +8,8 @@ private:
     int id;
     CustomerType type;
     int check_in_time;
-    CustomerCart* cart;
     int num_items;
-    CustomerStatus status;
+    std::string status;
     int start_time;
     int waiting_time;
     int service_time;
@@ -23,31 +22,35 @@ private:
 
 public:
     Transaction* next;
+    Transaction* prev;
 
     Transaction(int transactionNo, Customer* c);
     ~Transaction();
+
+	std::string statusToString(CustomerStatus status);
 
     int getTransactionNo() const;
     int getCustomerID() const;
     int getCounterID() const;
     int getFinishTime() const;
 
-    CustomerCart* getCart() const;
     double getBill() const;
 };
 
-class TransactionStack {
+class TransactionList {
 private:
-    Transaction* top;
-
-public:
+    Transaction* head;   // oldest transaction
+    Transaction* tail;   // most recent transaction (the one Undo cancels)
     int count;
 
-    TransactionStack();
-    ~TransactionStack();
+public:
+    TransactionList();
+    ~TransactionList();
 
-    void push(int transactionNo, Customer* customer);
-    void pop();
+    void push_back(int transactionNo, Customer* customer);  // O(1)
+    void pop_back();                                        // O(1) - undo
     bool isEmpty() const;
-    Transaction* peek() const;
+    int size() const;
+    Transaction* get_head() const;   // oldest, traverse with ->next
+    Transaction* get_tail() const;   // newest, traverse with ->prev
 };
