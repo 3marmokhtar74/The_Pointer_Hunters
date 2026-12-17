@@ -3,6 +3,16 @@ FT   ID   CT   WT   ST   ITEMS   TOTAL   STATUS
 Data 
 
 --- Operations Log ---
+[t= 1]   ADD 306 Yogurt -> OK
+[t= 3]   FIND 301 -> Found
+[t= 4]   RESTOCK 302 +6 -> OK
+[t= 7]   GET Yogurt -> Got
+[t= 8]   UPDATE 303 -> OK
+[t= 9]   REMOVE 304 -> OK
+[t= 15]  Z
+[t= 17]  RESTOCK 305 +3 -> OK
+[t= 18]  FIND 306 -> Found
+[t= 25]  Z
 
 --- Sort Report (t=3): Price, Descending ---
 305     Rice           50        14        

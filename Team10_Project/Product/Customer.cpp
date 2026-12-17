@@ -15,7 +15,7 @@ Customer::Customer(int i, CustomerType t, int ct, CustomerCart* c, int items)
     accepted_items = 0;
     rejected_units = 0;
     bill_total = 0;
-    counter_number = -1;
+    counter_index = -1;
     undone = false;
     prev = nullptr;
     next = nullptr;
@@ -60,8 +60,8 @@ int Customer::get_rejected_units() const {
 int Customer::get_bill_total() const { 
     return bill_total; 
 }
-int Customer::get_counter_number() const { 
-    return counter_number; 
+int Customer::get_counter_index() const { 
+    return counter_index; 
 }
 bool Customer::is_undone() {
     return undone;
@@ -71,7 +71,7 @@ void Customer::start_service(int now, int counter_no, int accepted, int rejected
     status = in_service;
     start_time = now;
     waiting_time = now - check_in_time;
-    counter_number = counter_no;
+    counter_index = counter_no;
     accepted_items = accepted;
     rejected_units = rejected;
     bill_total = bill;
@@ -86,6 +86,9 @@ void Customer::set_accepted_items(int accepted) {
 }
 void Customer::set_rejected_units(int rejected) {
     rejected_units = rejected;
+}
+void Customer::set_counter_index(int index) {
+    counter_index = index;
 }
 void Customer::mark_done() { 
     status = done; 

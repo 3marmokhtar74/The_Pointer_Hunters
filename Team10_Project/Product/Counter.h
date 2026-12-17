@@ -57,7 +57,7 @@ private:
 	int open_time;
 	int break_time;
 	int break_duration;
-	RegularCounterQueue* queue;
+	RegularCounterQueue* queue = nullptr;
 public:
     RegularCounter(int open, int break_t, int break_d);
 	~RegularCounter();

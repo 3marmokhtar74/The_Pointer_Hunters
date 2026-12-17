@@ -17,8 +17,9 @@ bool OperationQueue::isEmpty() {
     return front == nullptr;
 }
 
-void OperationQueue::enqueue(string line) {
+void OperationQueue::enqueue(string time, string line) {
     OpNode* newNode = new OpNode;
+    newNode->operationTime = time;
     newNode->operationLine = line;
     newNode->next = nullptr;
 
@@ -45,18 +46,18 @@ void OperationQueue::dequeue() {
     delete temp;
 }
 
-string OperationQueue::Rear() const {
+string OperationQueue::RearOpLine() const {
     return rear->operationLine;
 }
 
-string OperationQueue::Front() const {
+string OperationQueue::FrontOpLine() const {
     return front->operationLine;
 }
 
-void OperationQueue::printAll() {
-    OpNode* curr = front;
-    while (curr != nullptr) {
-        cout << curr->operationLine << endl;
-        curr = curr->next;
-    }
+string OperationQueue::RearOpTime() const {
+    return rear->operationTime;
+}
+
+string OperationQueue::FrontOpTime() const {
+    return front->operationTime;
 }

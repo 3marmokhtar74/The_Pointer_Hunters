@@ -15,6 +15,7 @@ using namespace std;
 //Functions Headers
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time);
 void QuickSort(itemsToSort** arr, int low, int high, char order);
+void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe);
 
 
 int main() {
@@ -23,6 +24,7 @@ int main() {
     OperationQueue operations;
     ProductList products;
 	Customers customers;
+    PriorityQueue expressQueue;
 	TransactionStack transactions;
     SortReport sortReport;
     if (file.is_open())
@@ -71,15 +73,14 @@ int main() {
             // 
             //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
             // 
-            //3. Execute all events whose timestamp = t, in the order they appear in the input file.
             while (TS == timer) {
                 switch (op) {
                 case 'A': {
                     int id, price, stock;
                     string name, category;
                     file >> id >> name >> category >> price >> stock;
-                    products.Add(id, name, category, price, stock);
-                    operations.enqueue("A " + to_string(TS) + " " + to_string(id) + " " + name + " " + category + " " + to_string(price) + " " + to_string(stock));
+                    bool added = products.Add(id, name, category, price, stock);
+                    operations.enqueue("[t= " + to_string(TS) + "]", "ADD " + to_string(id) + " " + name + " -> " + (added ? "OK" : "Rejected; invalid price or stock value"));
                     break;
                 }
                 case 'C': {
@@ -111,35 +112,33 @@ int main() {
                         Customer* customer = new Customer(customerID, E, TS, cart, numItems);
                         customers.push_front(customer);
                     }
-                    operations.enqueue("C " + to_string(TS) + " " + to_string(customerID) + " " + type + " " + to_string(numItems));
                     break;
                 }
                 case 'D': {
                     int productID;
                     file >> productID;
-                    products.Remove(productID);
-                    operations.enqueue("D " + to_string(TS) + " " + to_string(productID));
+                    bool removed = products.Remove(productID);
+                    operations.enqueue("[t= " + to_string(TS) + "]", "REMOVE " + to_string(productID) + " -> " + (removed ? "OK" : "Rejected; invalid product ID"));
                     break;
                 }
                 case 'F': {
                     int productID;
                     file >> productID;
                     Product* foundProd= products.Find(productID);
-                    operations.enqueue("F " + to_string(TS) + " " + to_string(productID));
+                    operations.enqueue("[t= " + to_string(TS) + "]", "FIND " + to_string(productID) + " -> " + (foundProd ? "Found" : "Not Found"));
                     break;
                 }
                 case 'G': {
                     string productName;
                     file >> productName;
                     Product* gotProd = products.Get(productName);
-                    operations.enqueue("G " + to_string(TS) + " " + productName);
+                    operations.enqueue("[t= " + to_string(TS) + "]", "GET " + productName + " -> " + (gotProd ? "Got" : "Not Got"));
                     break;
                 }
                 case 'L': {
                     int customerID;
                     file >> customerID;
                     customers.remove(customerID);
-                    operations.enqueue("L " + to_string(TS) + " " + to_string(customerID));
                     break;
                 }
                 case 'M': {
@@ -147,10 +146,25 @@ int main() {
                     file >> productID >> price >> stock;
                     Product* prod = products.Find(productID);
                     if (prod != nullptr) {
-                        prod->set_price(price);
-                        prod->set_stock(stock);
+						int oldPrice = prod->get_price();
+						int oldStock = prod->get_stock();
+                        bool priceUpdated = prod->set_price(price);
+                        bool stockUpdated = prod->set_stock(stock);
+						if (!priceUpdated) {
+							prod->set_stock(oldStock);
+							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid price");
+						}
+						else if (!stockUpdated) {
+							prod->set_price(oldPrice);
+							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid stock value");
+						}
+						else {
+							operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> OK");
+						}
                     }
-                    operations.enqueue("M " + to_string(TS) + " " + to_string(productID) + " " + to_string(price) + " " + to_string(stock));
+					else {
+						operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; product not found");
+					}
                     break;
                 }
                 case 'O': {
@@ -158,7 +172,6 @@ int main() {
                     file >> key >> order;
                     if (key != 'P' && key != 'S') { break; }
                     Sorting(key, order, sortReport, products, TS);
-                    operations.enqueue("O " + to_string(TS) + " " + key + " " + order);
                     break;
                 }
                 case 'R': {
@@ -166,20 +179,23 @@ int main() {
                     file >> productID >> stock;
                     Product* prod = products.Find(productID);
                     if (prod) {
-                        prod->set_stock(prod->get_stock() + stock);
+                        bool updated = prod->set_stock(prod->get_stock() + stock);
+                        operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> " + (updated ? "OK" : "Rejected; invalid stock value"));
                     }
-                    operations.enqueue("R " + to_string(TS) + " " + to_string(productID) + " " + to_string(stock));
+                    else {
+						operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> Rejected; product not found");
+                    }
+                    
                     break;
                 }
                 case 'U': {
                     int customerID;
                     file >> customerID;
-                    operations.enqueue("U " + to_string(TS) + " " + to_string(customerID));
                     break;
                 }
                 case 'Z': {
                     transactions.pop();
-                    operations.enqueue("Z " + to_string(TS));
+                    operations.enqueue("[t= " + to_string(TS) + "]", "Z");
                     break;
                 }
                 default: {
@@ -197,8 +213,8 @@ int main() {
                 }
                 else { TS = 0; }
             }
-            //4. Automatically escalate the waiting Regular customers whose waiting time exceeds AutoE.
-            // 
+
+            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
             //5. Assign the available counters to customers(starting with the Express customers), deducting the stock of each assigned customer.
             //
 
@@ -213,8 +229,7 @@ int main() {
             // 
             //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
             // 
-            //4. Automatically escalate the waiting Regular customers whose waiting time exceeds AutoE.
-            // 
+            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
             //5. Assign the available counters to customers(starting with the Express customers), deducting the stock of each assigned customer.
             //
         }*/
@@ -237,6 +252,14 @@ int main() {
 			outputFile << left << setw(5) << "Data" << '\n';
 
             outputFile << "\n--- Operations Log ---\n";
+            while (!operations.isEmpty()) {
+                string timestamp = operations.FrontOpTime();
+                outputFile << left
+					<< setw(8) << timestamp << " ";
+				string op = operations.FrontOpLine();
+				outputFile << op << '\n';
+				operations.dequeue();
+            }
             
 			while (!sortReport.IsEmpty()) {
 				SortedProducts* sortedProducts = sortReport.Front();
@@ -273,15 +296,44 @@ int main() {
     else {
 		cout << "Unable to open file" << endl;
     }
-
-    while (!operations.isEmpty())
-    {
-        string op = operations.Front();
-		cout << op << endl;
-		operations.dequeue();
-    }
 }
 
+void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe) {
+    Customer* cur = customers.get_head();
+    while (cur != nullptr) {
+        if (cur->get_status() == waiting && cur->get_type() == R) {
+            int waited = timer - cur->get_check_in_time();
+            int idx = cur->get_counter_index();
+            if (waited > autoe && idx >= 0 && idx < regCountersCount && regularCounters[idx] != nullptr) {
+                RegularCounterQueue* q = regularCounters[idx]->get_queue();
+                if (q != nullptr && !q->isEmpty()) {
+                    RegularCounterQueue temp;
+                    bool found = false;
+                    while (!q->isEmpty()) {
+                        Customer* front = q->front();
+                        q->dequeue();
+                        if (!found && front->get_id() == cur->get_id()) {
+                            found = true;
+                        }
+                        else {
+                            temp.enqueue(front);
+                        }
+                    }
+                    while (!temp.isEmpty()) {
+                        Customer* front = temp.front();
+                        temp.dequeue();
+                        q->enqueue(front);
+                    }
+                    if (found) {
+                        cur->set_counter_index(-1);
+                        expressQueue.enqueue(cur, cur->get_priority_score());
+                    }
+                }
+            }
+        }
+        cur = cur->next;
+    }
+}
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time) {
     int size = prodList.Size();
     itemsToSort** ToSort = new itemsToSort*[size];
@@ -321,10 +373,6 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
             }
         }
     }
-
-	for (int i = 0; i < size; i++) {
-		cout << ToSort[i]->get_product()->get_ID() << " " << ToSort[i]->get_product()->get_name() << " " << ToSort[i]->get_product()->get_category() << " " << ToSort[i]->get_product()->get_price() << " " << ToSort[i]->get_product()->get_stock() << endl;
-	}
 	SortedProducts* sortedProducts = new SortedProducts(ToSort, size, time, key, order);
 
 	report.Enqueue(sortedProducts);

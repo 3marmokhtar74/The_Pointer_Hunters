@@ -22,7 +22,7 @@ private:
     int accepted_items;
     int rejected_units;
     int bill_total;
-    int counter_number;
+    int counter_index;
     bool undone;
 public:
     Customer* prev;
@@ -41,12 +41,13 @@ public:
     int get_accepted_items() const;
     int get_rejected_units() const;
     int get_bill_total() const;
-    int get_counter_number() const;
+    int get_counter_index() const;
     bool is_undone();
     void start_service(int now, int counter_no, int accepted, int rejected, int bill, int st);
     void set_bill_total(int total);
     void set_accepted_items(int accepted);
     void set_rejected_units(int rejected);
+    void set_counter_index(int index);
     void mark_done();
     void mark_left();
     void mark_unserved(int rejected);
@@ -61,6 +62,7 @@ private:
 public:
     Customers();
     ~Customers();
+    Customer* get_head();
     bool isEmpty() const;
     void push_front(Customer* item);
     void push_back(Customer* item);
