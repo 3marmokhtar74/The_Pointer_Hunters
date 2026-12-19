@@ -46,7 +46,7 @@ void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
             if (anyLow) {
                 out << ", ";
             }
-            // Note: Uses Product::get_id() and Product::get_name() matching get_price()/get_stock() style
+            // Note: Uses Product::get_ID() and Product::get_name() matching get_price()/get_stock() style
             out << prod->get_ID() << " " << prod->get_name() << " (" << prod->get_stock() << ")";
             if (prod->get_stock() == 0) {
                 out << " [OUT]";
@@ -74,6 +74,18 @@ void switchServeAdapter(Customer* c, int effectiveTime, int counterNo, void* ctx
     startServing(c, effectiveTime, counterNo, sctx->pay, sctx->bag);
 }
 
+void switchLogAdapter(const SwitchResult& res, int timer, void* ctx) {
+    OperationQueue* ops = static_cast<OperationQueue*>(ctx);
+    if (ops == nullptr || !res.switched) {
+        return;
+    }
+    string fromLabel = string(res.fromIsExpress ? "E" : "S") + to_string(res.fromCounterNum);
+    string toLabel = string(res.toIsExpress ? "E" : "S") + to_string(res.toCounterNum);
+    ops->enqueue("[t= " + to_string(timer) + "]",
+                 "SWITCH cust " + to_string(res.customerId) + ": " + fromLabel + " -> " + toLabel +
+                 " (walk=" + to_string(res.walkingTime) + ", WT=" + to_string(res.totalWaitingTime) + ")");
+}
+
 int main() {
     InteractiveConsole console(10);
     console.askRunMode();
@@ -92,6 +104,8 @@ int main() {
         file >> NoOfCounters >> PAY >> BAG >> PE >> PS;
         RegularCounter** regularCounters = new RegularCounter * [NoOfCounters];
         ExpressCounter** expressCounter = new ExpressCounter * [NoOfCounters];
+        int* regTableIdx = new int[NoOfCounters]();
+        int* expTableIdx = new int[NoOfCounters]();
         for (int i = 0; i < NoOfCounters; i++) {
             regularCounters[i] = nullptr;
             expressCounter[i] = nullptr;
@@ -102,10 +116,12 @@ int main() {
             file >> counterType >> openTime >> breakTime >> breakDuration;
             if (counterType == "S") {
                 regularCounters[regConunters] = new RegularCounter(openTime, breakTime, breakDuration);
+                regTableIdx[regConunters] = i;
                 regConunters++;
             }
             else if (counterType == "E") {
                 expressCounter[expCounters] = new ExpressCounter(openTime, breakTime, breakDuration);
+                expTableIdx[expCounters] = i;
                 expCounters++;
             }
         }
@@ -130,8 +146,6 @@ int main() {
         int transactionCount = 0;
 
         DistanceTable distTable(NoOfCounters);
-        bool hasDistanceTable = false;
-        bool checkedDistanceTable = false;
         int switchThreshold = 5;
         if (AutoE > 2) {
             switchThreshold = AutoE / 2;
@@ -139,6 +153,10 @@ int main() {
         SmartLaneSwitcher laneSwitcher(switchThreshold);
 
         file >> EVENTS;
+        bool hasDistanceTable = DistanceTable::loadOptionalDistanceTable("input3.txt", EVENTS, distTable);
+        if (hasDistanceTable) {
+            cout << "Smart Lane Switching: ENABLED (threshold = " << switchThreshold << ")\n";
+        }
         char op = '/';
         char type = '/';
         int TS = 0;
@@ -151,25 +169,6 @@ int main() {
         }
         while (EVENTS > 0 || timer < 10000) {
             if (EVENTS == 0) {
-                if (!checkedDistanceTable) {
-                    checkedDistanceTable = true;
-                    int firstDist = 0;
-                    if (file >> firstDist) {
-                        distTable.setDistance(0, 0, firstDist);
-                        for (int r = 0; r < NoOfCounters; r++) {
-                            for (int cIdx = 0; cIdx < NoOfCounters; cIdx++) {
-                                if (r == 0 && cIdx == 0) {
-                                    continue;
-                                }
-                                int d = 0;
-                                if (file >> d) {
-                                    distTable.setDistance(r, cIdx, d);
-                                }
-                            }
-                        }
-                        hasDistanceTable = true;
-                    }
-                }
                 bool active = false;
                 for (Customer* c = customers.get_head(); c != nullptr; c = c->next)
                     if (c->get_status() == waiting || c->get_status() == in_service) { active = true; break; }
@@ -363,19 +362,34 @@ int main() {
             }
 
             auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
+
+            // Bonus 3: Smart Lane Switching runs BEFORE assign_customers so a long-waiting
+            // customer gets a newly freed counter before a brand-new arrival takes it,
+            // while still honoring Express priority (both queued and newly arrived Express customers).
+            if (hasDistanceTable) {
+                bool anyExpressWaiting = !expressQueue.isEmpty();
+                if (!anyExpressWaiting) {
+                    for (Customer* c = customers.get_head(); c != nullptr; c = c->next) {
+                        if (c->get_status() == waiting && c->get_type() == E) {
+                            anyExpressWaiting = true;
+                            break;
+                        }
+                    }
+                }
+                if (!anyExpressWaiting) {
+                    SwitchServeContext sctx;
+                    sctx.pay = PAY;
+                    sctx.bag = BAG;
+                    laneSwitcher.processSwitching(regularCounters, regConunters, regState, regTableIdx, regCurrent,
+                                                  expressCounter, expCounters, expState, expTableIdx,
+                                                  expressQueue, distTable, timer,
+                                                  switchServeAdapter, &sctx,
+                                                  switchLogAdapter, &operations);
+                }
+            }
+
             // assign the available counters to customers starting with express and deduct the stock
             assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
-
-            // Bonus 3: Smart Lane Switching (runs only if optional N x N distance table is present)
-            if (hasDistanceTable) {
-                SwitchServeContext sctx;
-                sctx.pay = PAY;
-                sctx.bag = BAG;
-                laneSwitcher.processSwitching(regularCounters, regConunters, regState, regCurrent,
-                                              expressCounter, expCounters, expState,
-                                              expressQueue, distTable, timer,
-                                              switchServeAdapter, &sctx);
-            }
 
             // Bonus 1: Interactive Console Mode snapshot at the end of timestep t
             console.onTimeStepEnd(regularCounters, regConunters, regState, regBreakEnd, regCurrent,
@@ -443,6 +457,8 @@ int main() {
         }
         delete[] regularCounters;
         delete[] expressCounter;
+        delete[] regTableIdx;
+        delete[] expTableIdx;
         delete[] regState;
         delete[] regServed;
         delete[] regBreakEnd;

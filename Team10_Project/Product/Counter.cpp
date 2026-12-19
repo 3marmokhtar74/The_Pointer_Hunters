@@ -103,18 +103,22 @@ bool RegularCounterQueue::removeById(int customerId) {
     return false;
 }
 
+void RegularCounterQueue::traverseFromFront(R_Counter* node, void (*visit)(Customer*, void*), void* context) const {
+    if (node == nullptr) {
+        return;
+    }
+    traverseFromFront(node->next, visit, context);
+    Customer* c = node->get_customer();
+    if (c != nullptr) {
+        visit(c, context);
+    }
+}
+
 void RegularCounterQueue::traverse(void (*visit)(Customer*, void*), void* context) const {
     if (visit == nullptr) {
         return;
     }
-    R_Counter* curr = list;
-    while (curr != nullptr) {
-        R_Counter* nextNode = curr->next;
-        if (curr->get_customer() != nullptr) {
-            visit(curr->get_customer(), context);
-        }
-        curr = nextNode;
-    }
+    traverseFromFront(list, visit, context);
 }
 
 void RegularCounterQueue::displayReverse(R_Counter* node, ostream& out, bool& first) const {

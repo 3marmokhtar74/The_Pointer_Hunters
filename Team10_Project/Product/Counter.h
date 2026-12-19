@@ -16,6 +16,7 @@ class RegularCounterQueue {
 private:
     R_Counter* list;
     void displayReverse(R_Counter* node, ostream& out, bool& first) const;
+    void traverseFromFront(R_Counter* node, void (*visit)(Customer*, void*), void* context) const;
 
 public:
     RegularCounterQueue();

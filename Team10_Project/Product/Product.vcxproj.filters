@@ -50,32 +50,32 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Product.h">
-      <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Transaction.h">
-      <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Operation.h">
-      <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="SortedProducts.h">
-      <Filter>Source Files</Filter>
-    </ClInclude>
-    <ClInclude Include="CustomerCart.h">
-      <Filter>Source Files</Filter>
+    <ClInclude Include="Counter.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Customer.h">
-      <Filter>Source Files</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Counter.h">
-      <Filter>Source Files</Filter>
+    <ClInclude Include="CustomerCart.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="InteractiveMode.h">
-      <Filter>Source Files</Filter>
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Operation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Product.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SmartLaneSwitch.h">
-      <Filter>Source Files</Filter>
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SortedProducts.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Transaction.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
