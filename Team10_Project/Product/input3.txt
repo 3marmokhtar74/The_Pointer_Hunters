@@ -1,31 +1,30 @@
-3 2 1 1 2
-E 0 2 3
-S 2 3 2
-S 0 4 2
+3 2 2 1 2
+S 0 2 2
+S 3 3 2
+E 2 2 3
 4
 5
-301 Eggs Dairy 6 40
-302 Cake Bakery 35 16
-303 Tea Drinks 20 25
-304 Soap Household 12 30
-305 Rice Grocery 50 14
-19
-C R 0 1 2 301 4 302 1
-C E 0 2 1 303 3
-C R 1 3 1 304 2
-A 1 306 Yogurt Dairy 22 18
-C E 2 4 2 305 1 306 2
-F 3 301
+301 Eggs Dairy 6 100
+302 Cake Bakery 35 40
+303 Tea Drinks 20 60
+304 Soap Household 12 70
+305 Rice Grocery 50 50
+18
+C R 0 1 2 301 3 302 1
+C R 0 2 1 303 2
+C R 0 3 1 304 1
+C R 0 4 2 305 1 301 2
+C R 1 5 1 302 1
+C R 1 6 3 303 1 304 2 305 1
+C E 1 7 1 301 2
+C R 1 8 1 304 3
+C R 2 9 2 302 2 303 1
+C E 2 10 1 305 2
+F 3 303
 O 3 P D
-R 4 302 6
-U 5 3
-C R 6 5 1 306 3
-G 7 Yogurt
-M 8 303 24 20
-D 9 304
-C E 10 6 1 301 2
-Z 15
-O 16 S A
-R 17 305 3
-F 18 306
-Z 25
+R 4 302 10
+G 5 Tea
+A 5 306 Yogurt Dairy 22 40
+C R 6 11 1 306 2
+M 7 301 7 90
+O 8 S A

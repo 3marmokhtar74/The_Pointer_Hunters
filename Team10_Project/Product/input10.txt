@@ -1,0 +1,30 @@
+3 2 1 1 2
+S 3 2 2
+S 0 3 2
+E 2 2 2
+1
+5
+1001 Orange Fruit 7 90
+1002 Grape Fruit 14 70
+1003 Mango Fruit 18 60
+1004 Melon Fruit 25 40
+1005 Lemon Fruit 5 100
+18
+C R 0 1 2 1001 2 1002 1
+C R 0 2 1 1003 1
+C E 0 3 1 1005 2
+C R 1 4 2 1004 1 1001 3
+C R 1 5 1 1002 2
+C E 1 6 2 1003 1 1005 1
+C R 2 7 1 1005 3
+A 2 1006 Peach Fruit 20 35
+C R 3 8 1 1006 1
+A 3 1001 Orange Fruit 7 90
+F 4 1006
+C E 4 9 1 1004 1
+A 5 1007 Plum Fruit 11 30
+O 5 P D
+M 6 1002 15 80
+D 7 1007
+R 8 1005 20
+O 9 S A

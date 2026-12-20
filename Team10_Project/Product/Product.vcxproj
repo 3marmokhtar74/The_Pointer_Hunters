@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -127,7 +127,7 @@
     <ClCompile Include="Counter.cpp" />
     <ClCompile Include="Customer.cpp" />
     <ClCompile Include="CustomerCart.cpp" />
-    <ClCompile Include="ExpressCounter.cpp" />
+    <ClCompile Include="GUI.cpp" />
     <ClCompile Include="InteractiveMode.cpp" />
     <ClCompile Include="Operation.cpp" />
     <ClCompile Include="Product.cpp" />
@@ -139,6 +139,7 @@
     <ClInclude Include="Counter.h" />
     <ClInclude Include="Customer.h" />
     <ClInclude Include="CustomerCart.h" />
+    <ClInclude Include="GUI.h" />
     <ClInclude Include="InteractiveMode.h" />
     <ClInclude Include="Operation.h" />
     <ClInclude Include="Product.h" />

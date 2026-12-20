@@ -1,8 +1,6 @@
 #include "SmartLaneSwitch.h"
 #include "Counter.h"
 #include "Customer.h"
-#include <fstream>
-#include <string>
 
 void DistanceTable::clear() {
     if (distances != nullptr) {
@@ -19,14 +17,15 @@ void DistanceTable::clear() {
 DistanceTable::DistanceTable(int n) {
     if (n > 0) {
         this->numCounters = n;
-        this->distances = new int*[n];
+        this->distances = new int* [n];
         for (int i = 0; i < n; i++) {
             this->distances[i] = new int[n];
             for (int j = 0; j < n; j++) {
                 this->distances[i][j] = 0;
             }
         }
-    } else {
+    }
+    else {
         this->numCounters = 0;
         this->distances = nullptr;
     }
@@ -81,93 +80,19 @@ void DistanceTable::display(ostream& out) const {
     }
 }
 
-bool DistanceTable::loadOptionalDistanceTable(const string& filename, int eventsCount, DistanceTable& table) {
-    ifstream in(filename);
-    if (!in.is_open()) {
-        return false;
-    }
-
-    int n = 0, pay = 0, bag = 0, pe = 0, ps = 0;
-    if (!(in >> n >> pay >> bag >> pe >> ps) || n <= 0 || n != table.size()) {
-        return false;
-    }
-
-    // Skip N counter lines
-    for (int i = 0; i < n; i++) {
-        string ctype;
-        int ot = 0, ba = 0, bd = 0;
-        if (!(in >> ctype >> ot >> ba >> bd)) {
-            return false;
-        }
-    }
-
-    int autoE = 0, numProducts = 0;
-    if (!(in >> autoE >> numProducts) || numProducts < 0) {
-        return false;
-    }
-
-    // Skip P product lines
-    for (int i = 0; i < numProducts; i++) {
-        int pid = 0, price = 0, stock = 0;
-        string name, cat;
-        if (!(in >> pid >> name >> cat >> price >> stock)) {
-            return false;
-        }
-    }
-
-    int m = 0;
-    if (!(in >> m) || m < 0) {
-        return false;
-    }
-    int toSkip = (eventsCount >= 0) ? eventsCount : m;
-
-    // Consume remainder of the EVENTS line, then skip M non-empty event lines
-    string line;
-    getline(in, line);
-
-    int skippedEvents = 0;
-    while (skippedEvents < toSkip && getline(in, line)) {
-        if (line.find_first_not_of(" \t\r\n") != string::npos) {
-            skippedEvents++;
-        }
-    }
-    if (skippedEvents < toSkip) {
-        return false;
-    }
-
-    // Read N x N integers for the distance table
-    int totalNeeded = n * n;
-    int valuesRead = 0;
-    for (int r = 0; r < n; r++) {
-        for (int c = 0; c < n; c++) {
-            int d = 0;
-            if (in >> d) {
-                table.setDistance(r, c, d);
-                valuesRead++;
-            } else {
-                r = n;
-                break;
-            }
-        }
-    }
-    return valuesRead == totalNeeded;
-}
-
 SwitchResult::SwitchResult() {
     this->switched = false;
     this->customerId = -1;
-    this->fromCounterNum = -1;
-    this->fromIsExpress = false;
-    this->toCounterNum = -1;
-    this->toIsExpress = false;
+    this->fromCounterIdx = -1;
+    this->toCounterIdx = -1;
     this->walkingTime = 0;
-    this->totalWaitingTime = 0;
 }
 
 SmartLaneSwitcher::SmartLaneSwitcher(int threshold) {
     if (threshold >= 0) {
         this->switchThreshold = threshold;
-    } else {
+    }
+    else {
         this->switchThreshold = 5;
     }
 }
@@ -187,26 +112,23 @@ bool SmartLaneSwitcher::isEligible(int currentTime, int checkInTime) const {
 }
 
 int SmartLaneSwitcher::findNearestAvailableCounter(const int* regState,
-                                                   const int* regTableIdx,
-                                                   Customer* const* regCurrent,
-                                                   int regCount,
-                                                   ExpressCounter** expressCounters,
-                                                   const int* expState,
-                                                   const int* expTableIdx,
-                                                   int expCount,
-                                                   const DistanceTable& table,
-                                                   int fromTableIdx) const {
-    // 1. Check Standard (Regular) counters first (keeps Express counters free for Express customers)
+    Customer* const* regCurrent,
+    int regCount,
+    ExpressCounter** expressCounters,
+    const int* expState,
+    int expCount,
+    const DistanceTable& table,
+    int fromIndex) const {
+    // 1. Check Standard (Regular) counters first (preferred to keep Express counters free)
     int bestReg = -1;
     int bestRegDist = 0;
     for (int i = 0; i < regCount; i++) {
-        int candTableIdx = (regTableIdx != nullptr) ? regTableIdx[i] : i;
-        if (candTableIdx == fromTableIdx) {
+        if (i == fromIndex) {
             continue;
         }
         if (regState != nullptr && regCurrent != nullptr &&
             regState[i] == 1 && regCurrent[i] == nullptr) {
-            int d = table.getDistance(fromTableIdx, candTableIdx);
+            int d = table.getDistance(fromIndex, i);
             if (bestReg == -1 || d < bestRegDist) {
                 bestReg = i;
                 bestRegDist = d;
@@ -221,16 +143,13 @@ int SmartLaneSwitcher::findNearestAvailableCounter(const int* regState,
     int bestExp = -1;
     int bestExpDist = 0;
     for (int i = 0; i < expCount; i++) {
-        int candTableIdx = (expTableIdx != nullptr) ? expTableIdx[i] : (regCount + i);
-        if (candTableIdx == fromTableIdx) {
-            continue;
-        }
+        int globalIdx = regCount + i;
         if (expressCounters != nullptr && expressCounters[i] != nullptr &&
             expState != nullptr && expState[i] == 1 &&
             expressCounters[i]->get_customerToServe() == nullptr) {
-            int d = table.getDistance(fromTableIdx, candTableIdx);
+            int d = table.getDistance(fromIndex, globalIdx);
             if (bestExp == -1 || d < bestExpDist) {
-                bestExp = regCount + i;
+                bestExp = globalIdx;
                 bestExpDist = d;
             }
         }
@@ -250,17 +169,14 @@ void SmartLaneSwitcher::trySwitchCustomerCallback(Customer* cust, void* ctxPtr) 
         return;
     }
 
-    int fromTableIdx = (ctx->regTableIdx != nullptr) ? ctx->regTableIdx[ctx->fromQueueIdx] : ctx->fromQueueIdx;
     int targetIdx = ctx->switcher->findNearestAvailableCounter(ctx->regState,
-                                                               ctx->regTableIdx,
-                                                               ctx->regCurrent,
-                                                               ctx->regCount,
-                                                               ctx->expressCounters,
-                                                               ctx->expState,
-                                                               ctx->expTableIdx,
-                                                               ctx->expCount,
-                                                               *ctx->table,
-                                                               fromTableIdx);
+        ctx->regCurrent,
+        ctx->regCount,
+        ctx->expressCounters,
+        ctx->expState,
+        ctx->expCount,
+        *ctx->table,
+        ctx->fromQueueIdx);
     if (targetIdx == -1) {
         return;
     }
@@ -270,63 +186,36 @@ void SmartLaneSwitcher::trySwitchCustomerCallback(Customer* cust, void* ctxPtr) 
         return;
     }
 
-    int toTableIdx = 0;
-    int toCounterNum = 0;
-    bool toIsExpress = false;
-
+    int walkDist = ctx->table->getDistance(ctx->fromQueueIdx, targetIdx);
     if (targetIdx < ctx->regCount) {
-        toTableIdx = (ctx->regTableIdx != nullptr) ? ctx->regTableIdx[targetIdx] : targetIdx;
-        toCounterNum = targetIdx + 1;
-        toIsExpress = false;
         ctx->regCurrent[targetIdx] = cust;
         cust->set_counter_index(targetIdx);
-    } else {
+    }
+    else {
         int expIdx = targetIdx - ctx->regCount;
-        toTableIdx = (ctx->expTableIdx != nullptr) ? ctx->expTableIdx[expIdx] : targetIdx;
-        toCounterNum = expIdx + 1;
-        toIsExpress = true;
         ctx->expressCounters[expIdx]->set_customerToServe(cust);
         cust->set_counter_index(-2);
     }
 
-    int walkDist = ctx->table->getDistance(fromTableIdx, toTableIdx);
     if (ctx->serveFunc != nullptr) {
         // Adding walkDist to start time ensures WT includes walking time and FT = CT + WT + ST
         ctx->serveFunc(cust, ctx->currentTime + walkDist, targetIdx, ctx->serveContext);
     }
-
-    if (ctx->logFunc != nullptr) {
-        SwitchResult res;
-        res.switched = true;
-        res.customerId = cust->get_id();
-        res.fromCounterNum = ctx->fromQueueIdx + 1;
-        res.fromIsExpress = false;
-        res.toCounterNum = toCounterNum;
-        res.toIsExpress = toIsExpress;
-        res.walkingTime = walkDist;
-        res.totalWaitingTime = cust->get_waiting_time();
-        ctx->logFunc(res, ctx->currentTime, ctx->logContext);
-    }
-
     ctx->switchedCount++;
 }
 
 int SmartLaneSwitcher::processSwitching(RegularCounter** regularCounters,
-                                        int regCount,
-                                        const int* regState,
-                                        const int* regTableIdx,
-                                        Customer** regCurrent,
-                                        ExpressCounter** expressCounters,
-                                        int expCount,
-                                        const int* expState,
-                                        const int* expTableIdx,
-                                        const PriorityQueue& expressQueue,
-                                        const DistanceTable& table,
-                                        int currentTime,
-                                        void (*serveFunc)(Customer*, int, int, void*),
-                                        void* serveContext,
-                                        void (*logFunc)(const SwitchResult&, int, void*),
-                                        void* logContext) const {
+    int regCount,
+    const int* regState,
+    Customer** regCurrent,
+    ExpressCounter** expressCounters,
+    int expCount,
+    const int* expState,
+    const PriorityQueue& expressQueue,
+    const DistanceTable& table,
+    int currentTime,
+    void (*serveFunc)(Customer*, int, int, void*),
+    void* serveContext) const {
     if (!expressQueue.isEmpty() || regularCounters == nullptr) {
         return 0;
     }
@@ -346,19 +235,15 @@ int SmartLaneSwitcher::processSwitching(RegularCounter** regularCounters,
         ctx.regularCounters = regularCounters;
         ctx.regCount = regCount;
         ctx.regState = regState;
-        ctx.regTableIdx = regTableIdx;
         ctx.regCurrent = regCurrent;
         ctx.expressCounters = expressCounters;
         ctx.expCount = expCount;
         ctx.expState = expState;
-        ctx.expTableIdx = expTableIdx;
         ctx.table = &table;
         ctx.fromQueueIdx = i;
         ctx.currentTime = currentTime;
         ctx.serveFunc = serveFunc;
         ctx.serveContext = serveContext;
-        ctx.logFunc = logFunc;
-        ctx.logContext = logContext;
         ctx.switchedCount = 0;
 
         q->traverse(trySwitchCustomerCallback, &ctx);

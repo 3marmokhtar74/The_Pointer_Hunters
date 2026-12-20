@@ -12,16 +12,18 @@
 #include "SortedProducts.h"
 #include "InteractiveMode.h"
 #include "SmartLaneSwitch.h"
+#include "GUI.h"
+
 using namespace std;
 
-//Functions Headers
+// Functions Headers
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time);
 void QuickSort(itemsToSort** arr, int low, int high, char order);
-void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe);
-void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG);
+void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe, int& AutoEscalated);
+bool hasActiveCustomers(Customers& customers);
 void startServing(Customer* c, int timer, int counterNo, int PAY, int BAG);
+void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG, int& rejectedUnits);
 
-// Zero-copy low/zero stock callback for Interactive Console Mode
 void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
     ProductList* prodList = static_cast<ProductList*>(ctx);
     if (prodList == nullptr) {
@@ -33,7 +35,7 @@ void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
         out << "(none)";
         return;
     }
-    itemsToSort** arr = new itemsToSort*[size];
+    itemsToSort** arr = new itemsToSort * [size];
     prodList->ArrayTransform(arr, size);
 
     bool anyLow = false;
@@ -46,7 +48,6 @@ void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
             if (anyLow) {
                 out << ", ";
             }
-            // Note: Uses Product::get_ID() and Product::get_name() matching get_price()/get_stock() style
             out << prod->get_ID() << " " << prod->get_name() << " (" << prod->get_stock() << ")";
             if (prod->get_stock() == 0) {
                 out << " [OUT]";
@@ -64,6 +65,7 @@ void printLowStockAdapter(int lowLimit, ostream& out, void* ctx) {
 struct SwitchServeContext {
     int pay;
     int bag;
+    int* rejectedUnits;
 };
 
 void switchServeAdapter(Customer* c, int effectiveTime, int counterNo, void* ctx) {
@@ -72,40 +74,121 @@ void switchServeAdapter(Customer* c, int effectiveTime, int counterNo, void* ctx
         return;
     }
     startServing(c, effectiveTime, counterNo, sctx->pay, sctx->bag);
-}
-
-void switchLogAdapter(const SwitchResult& res, int timer, void* ctx) {
-    OperationQueue* ops = static_cast<OperationQueue*>(ctx);
-    if (ops == nullptr || !res.switched) {
-        return;
+    if (sctx->rejectedUnits != nullptr) {
+        *(sctx->rejectedUnits) += c->get_rejected_units();
     }
-    string fromLabel = string(res.fromIsExpress ? "E" : "S") + to_string(res.fromCounterNum);
-    string toLabel = string(res.toIsExpress ? "E" : "S") + to_string(res.toCounterNum);
-    ops->enqueue("[t= " + to_string(timer) + "]",
-                 "SWITCH cust " + to_string(res.customerId) + ": " + fromLabel + " -> " + toLabel +
-                 " (walk=" + to_string(res.walkingTime) + ", WT=" + to_string(res.totalWaitingTime) + ")");
 }
 
-int main() {
-    InteractiveConsole console(10);
-    console.askRunMode();
-
-    ifstream file("input3.txt");
-    string line;
+struct SimulationEngine {
+    ifstream file;
+    string inputFileName;
     OperationQueue operations;
     ProductList products;
     Customers customers;
     PriorityQueue expressQueue;
     TransactionList transactions;
     SortReport sortReport;
-    if (file.is_open())
-    {
-        int NoOfCounters, PAY, BAG, PE, PS, AutoE, regConunters = 0, expCounters = 0, NoOfProducts, EVENTS;
+
+    int NoOfCounters;
+    int PAY;
+    int BAG;
+    int PE;
+    int PS;
+    int AutoE;
+    int NoOfProducts;
+    int EVENTS;
+    int AutoEscalated;
+
+    RegularCounter** regularCounters;
+    ExpressCounter** expressCounter;
+    int regCounters;
+    int expCounters;
+
+    int* regState;
+    int* regServed;
+    int* regBreakEnd;
+    Customer** regCurrent;
+    int* expState;
+    int* expServed;
+    int* expBreakEnd;
+
+    int rejectedUnits;
+    int NoOfTransactions;
+    int Revenue;
+    int RCustomers;
+    int ECustomers;
+    int Left;
+    int nextTransactionNo;
+    int doneCount;
+    int timer;
+
+    char op;
+    char type;
+    int TS;
+
+    bool switchModeEnabled;
+    bool hasDistanceTable;
+    DistanceTable* distanceTable;
+    SmartLaneSwitcher switcher;
+    int switchedCount;
+    bool fatalError;
+    int lowStockLimit;
+
+    SimulationEngine()
+        : NoOfCounters(0), PAY(0), BAG(0), PE(0), PS(0), AutoE(0), NoOfProducts(0),
+          EVENTS(0), AutoEscalated(0),
+          regularCounters(nullptr), expressCounter(nullptr), regCounters(0), expCounters(0),
+          regState(nullptr), regServed(nullptr), regBreakEnd(nullptr), regCurrent(nullptr),
+          expState(nullptr), expServed(nullptr), expBreakEnd(nullptr),
+          rejectedUnits(0), NoOfTransactions(0), Revenue(0), RCustomers(0), ECustomers(0),
+          Left(0), nextTransactionNo(1), doneCount(0), timer(-1),
+          op('/'), type('/'), TS(0),
+          switchModeEnabled(false), hasDistanceTable(false), distanceTable(nullptr),
+          switcher(5), switchedCount(0), fatalError(false), lowStockLimit(10) {}
+
+    ~SimulationEngine() {
+        cleanup();
+    }
+
+    void cleanup() {
+        if (file.is_open()) {
+            file.close();
+        }
+        if (regularCounters != nullptr) {
+            for (int i = 0; i < regCounters; i++) {
+                delete regularCounters[i];
+            }
+            delete[] regularCounters;
+            regularCounters = nullptr;
+        }
+        if (expressCounter != nullptr) {
+            for (int i = 0; i < expCounters; i++) {
+                delete expressCounter[i];
+            }
+            delete[] expressCounter;
+            expressCounter = nullptr;
+        }
+        delete[] regState;    regState = nullptr;
+        delete[] regServed;   regServed = nullptr;
+        delete[] regBreakEnd; regBreakEnd = nullptr;
+        delete[] regCurrent;  regCurrent = nullptr;
+        delete[] expState;    expState = nullptr;
+        delete[] expServed;   expServed = nullptr;
+        delete[] expBreakEnd; expBreakEnd = nullptr;
+        delete distanceTable; distanceTable = nullptr;
+    }
+
+    bool loadInput(const string& filename, bool enableSwitchMode) {
+        inputFileName = filename;
+        switchModeEnabled = enableSwitchMode;
+        file.open(filename.c_str());
+        if (!file.is_open()) {
+            return false;
+        }
+
         file >> NoOfCounters >> PAY >> BAG >> PE >> PS;
-        RegularCounter** regularCounters = new RegularCounter * [NoOfCounters];
-        ExpressCounter** expressCounter = new ExpressCounter * [NoOfCounters];
-        int* regTableIdx = new int[NoOfCounters]();
-        int* expTableIdx = new int[NoOfCounters]();
+        regularCounters = new RegularCounter * [NoOfCounters];
+        expressCounter = new ExpressCounter * [NoOfCounters];
         for (int i = 0; i < NoOfCounters; i++) {
             regularCounters[i] = nullptr;
             expressCounter[i] = nullptr;
@@ -115,13 +198,11 @@ int main() {
             int openTime, breakTime, breakDuration;
             file >> counterType >> openTime >> breakTime >> breakDuration;
             if (counterType == "S") {
-                regularCounters[regConunters] = new RegularCounter(openTime, breakTime, breakDuration);
-                regTableIdx[regConunters] = i;
-                regConunters++;
+                regularCounters[regCounters] = new RegularCounter(openTime, breakTime, breakDuration);
+                regCounters++;
             }
             else if (counterType == "E") {
                 expressCounter[expCounters] = new ExpressCounter(openTime, breakTime, breakDuration);
-                expTableIdx[expCounters] = i;
                 expCounters++;
             }
         }
@@ -132,34 +213,39 @@ int main() {
             file >> id >> name >> category >> price >> stock;
             products.Add(id, name, category, price, stock);
         }
-        int timer = -1;
-        // Per-counter runtime state (0 = closed, 1 = open, 2 = on break)
-        int* regState = new int[NoOfCounters]();
-        int* regServed = new int[NoOfCounters]();
-        int* regBreakEnd = new int[NoOfCounters]();
-        Customer** regCurrent = new Customer * [NoOfCounters]();   // customer in service (nullptr = idle)
-        int* expState = new int[NoOfCounters]();
-        int* expServed = new int[NoOfCounters]();
-        int* expBreakEnd = new int[NoOfCounters]();
-        int nextTransactionNo = 1;
-        int doneCount = 0;
-        int transactionCount = 0;
 
-        DistanceTable distTable(NoOfCounters);
-        int switchThreshold = 5;
+        regState = new int[NoOfCounters]();
+        regServed = new int[NoOfCounters]();
+        regBreakEnd = new int[NoOfCounters]();
+        regCurrent = new Customer * [NoOfCounters]();
+        expState = new int[NoOfCounters]();
+        expServed = new int[NoOfCounters]();
+        expBreakEnd = new int[NoOfCounters]();
+
+        int threshold = 5;
         if (AutoE > 2) {
-            switchThreshold = AutoE / 2;
+            threshold = AutoE / 2;
         }
-        SmartLaneSwitcher laneSwitcher(switchThreshold);
+        if (threshold < 1) {
+            threshold = 1;
+        }
+        switcher.setThreshold(threshold);
 
         file >> EVENTS;
-        bool hasDistanceTable = DistanceTable::loadOptionalDistanceTable("input3.txt", EVENTS, distTable);
-        if (hasDistanceTable) {
-            cout << "Smart Lane Switching: ENABLED (threshold = " << switchThreshold << ")\n";
+        if (switchModeEnabled) {
+            int totalCounters = regCounters + expCounters;
+            if (totalCounters > 0) {
+                distanceTable = new DistanceTable(totalCounters);
+                for (int i = 0; i < totalCounters; ++i) {
+                    for (int j = 0; j < totalCounters; ++j) {
+                        int distance = (i > j) ? i - j : j - i;
+                        distanceTable->setDistance(i, j, distance);
+                    }
+                }
+                hasDistanceTable = true;
+                operations.enqueue("[t= 0]", "SMART SWITCH ENABLED (generated counter distances)");
+            }
         }
-        char op = '/';
-        char type = '/';
-        int TS = 0;
         if (EVENTS > 0) {
             file >> op;
             if (op == 'C') {
@@ -167,313 +253,565 @@ int main() {
             }
             file >> TS;
         }
-        while (EVENTS > 0 || timer < 10000) {
-            if (EVENTS == 0) {
-                bool active = false;
-                for (Customer* c = customers.get_head(); c != nullptr; c = c->next)
-                    if (c->get_status() == waiting || c->get_status() == in_service) { active = true; break; }
-                if (!active) break;
-            }
-            timer++;
-            // 1. Finish the services whose Finish Time = t: create their transactions and free their counters. Start the break of a counter that has reached its Break After.
-            for (int i = 0; i < regConunters; i++) {
-                Customer* c = regCurrent[i];
-                if (regState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
-                    c->mark_done();
-                    doneCount++;
-                    transactions.push_back(nextTransactionNo++, c);
-                    transactionCount++;
-                    regCurrent[i] = nullptr;
-                    regServed[i]++;
-                    if (regServed[i] >= regularCounters[i]->get_break_time()) {
-                        regState[i] = 2;
-                        regBreakEnd[i] = timer + regularCounters[i]->get_break_duration();
-                        regServed[i] = 0;
-                    }
-                }
-            }
-            for (int i = 0; i < expCounters; i++) {
-                Customer* c = expressCounter[i]->get_customerToServe();
-                if (expState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
-                    c->mark_done();
-                    doneCount++;
-                    transactions.push_back(nextTransactionNo++, c);
-                    transactionCount++;
-                    expressCounter[i]->set_customerToServe(nullptr);
-                    expServed[i]++;
-                    if (expServed[i] >= expressCounter[i]->get_break_time()) {
-                        expState[i] = 2;
-                        expBreakEnd[i] = timer + expressCounter[i]->get_break_duration();
-                        expServed[i] = 0;
-                    }
-                }
-            }
-            //2. End the breaks whose end time = t, and open the counters whose Open Time = t.
-            for (int i = 0; i < regConunters; i++) {
-                if (regState[i] == 2 && regBreakEnd[i] == timer) { regState[i] = 1; }
-                else if (regState[i] == 0 && regularCounters[i]->get_open_time() == timer) { regState[i] = 1; }
-            }
-            for (int i = 0; i < expCounters; i++) {
-                if (expState[i] == 2 && expBreakEnd[i] == timer) { expState[i] = 1; }
-                else if (expState[i] == 0 && expressCounter[i]->get_open_time() == timer) { expState[i] = 1; }
-            }
-            while (EVENTS > 0 && TS == timer) {
-                switch (op) {
-                case 'A': {
-                    int id, price, stock;
-                    string name, category;
-                    file >> id >> name >> category >> price >> stock;
-                    bool added = products.Add(id, name, category, price, stock);
-                    operations.enqueue("[t= " + to_string(TS) + "]", "ADD " + to_string(id) + " " + name + " -> " + (added ? "OK" : "Rejected; invalid price or stock value"));
-                    break;
-                }
-                case 'C': {
-                    int customerID, numItems;
-                    file >> customerID >> numItems;
-                    if (type == 'R') {
-                        CustomerCart* cart = new CustomerCart();
-                        for (int j = 0; j < numItems; j++) {
-                            int productID, quantity;
-                            file >> productID >> quantity;
-                            Product* product = products.Find(productID);
-                            if (product != nullptr) {
-                                cart->Push(product, quantity);
-                            }
-                        }
-                        Customer* customer = new Customer(customerID, R, TS, cart, numItems);
-                        customers.push_front(customer);
-                    }
-                    else if (type == 'E') {
-                        CustomerCart* cart = new CustomerCart();
-                        for (int j = 0; j < numItems; j++) {
-                            int productID, quantity;
-                            file >> productID >> quantity;
-                            Product* product = products.Find(productID);
-                            if (product != nullptr) {
-                                cart->Push(product, quantity);
-                            }
-                        }
-                        Customer* customer = new Customer(customerID, E, TS, cart, numItems);
-                        customers.push_front(customer);
-                    }
-                    break;
-                }
-                case 'D': {
-                    int productID;
-                    file >> productID;
-                    bool removed = products.Remove(productID);
-                    operations.enqueue("[t= " + to_string(TS) + "]", "REMOVE " + to_string(productID) + " -> " + (removed ? "OK" : "Rejected; invalid product ID"));
-                    break;
-                }
-                case 'F': {
-                    int productID;
-                    file >> productID;
-                    Product* foundProd = products.Find(productID);
-                    operations.enqueue("[t= " + to_string(TS) + "]", "FIND " + to_string(productID) + " -> " + (foundProd ? "Found" : "Not Found"));
-                    break;
-                }
-                case 'G': {
-                    string productName;
-                    file >> productName;
-                    Product* gotProd = products.Get(productName);
-                    operations.enqueue("[t= " + to_string(TS) + "]", "GET " + productName + " -> " + (gotProd ? "Got" : "Not Got"));
-                    break;
-                }
-                case 'L': {
-                    int customerID;
-                    file >> customerID;
-                    customers.remove(customerID);
-                    break;
-                }
-                case 'M': {
-                    int productID, price, stock;
-                    file >> productID >> price >> stock;
-                    Product* prod = products.Find(productID);
-                    if (prod != nullptr) {
-                        int oldPrice = prod->get_price();
-                        int oldStock = prod->get_stock();
-                        bool priceUpdated = prod->set_price(price);
-                        bool stockUpdated = prod->set_stock(stock);
-                        if (!priceUpdated) {
-                            prod->set_stock(oldStock);
-                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid price");
-                        }
-                        else if (!stockUpdated) {
-                            prod->set_price(oldPrice);
-                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid stock value");
-                        }
-                        else {
-                            operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> OK");
-                        }
-                    }
-                    else {
-                        operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; product not found");
-                    }
-                    break;
-                }
-                case 'O': {
-                    char key, order;
-                    file >> key >> order;
-                    if (key != 'P' && key != 'S') { break; }
-                    Sorting(key, order, sortReport, products, TS);
-                    break;
-                }
-                case 'R': {
-                    int productID, stock;
-                    file >> productID >> stock;
-                    Product* prod = products.Find(productID);
-                    if (prod) {
-                        bool updated = prod->set_stock(prod->get_stock() + stock);
-                        operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> " + (updated ? "OK" : "Rejected; invalid stock value"));
-                    }
-                    else {
-                        operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> Rejected; product not found");
-                    }
+        return true;
+    }
 
-                    break;
-                }
-                case 'U': {
-                    int customerID;
-                    file >> customerID;
-                    break;
-                }
-                case 'Z': {
-                    transactions.pop_back();
-                    if (transactionCount > 0) {
-                        transactionCount--;
-                    }
-                    operations.enqueue("[t= " + to_string(TS) + "]", "Z");
-                    break;
-                }
-                default: {
-                    cout << "An unindentified operation has been logged with no prior clear instruction for it" << endl;
-                    return 0;
-                }
-                }
-                EVENTS--;
-                if (EVENTS > 0) {
-                    file >> op;
-                    if (op == 'C') {
-                        file >> type;
-                    }
-                    file >> TS;
-                }
-                else { TS = 0; }
-            }
-
-            auto_escalate(customers, regularCounters, regConunters, expressQueue, timer, AutoE);
-
-            // Bonus 3: Smart Lane Switching runs BEFORE assign_customers so a long-waiting
-            // customer gets a newly freed counter before a brand-new arrival takes it,
-            // while still honoring Express priority (both queued and newly arrived Express customers).
-            if (hasDistanceTable) {
-                bool anyExpressWaiting = !expressQueue.isEmpty();
-                if (!anyExpressWaiting) {
-                    for (Customer* c = customers.get_head(); c != nullptr; c = c->next) {
-                        if (c->get_status() == waiting && c->get_type() == E) {
-                            anyExpressWaiting = true;
-                            break;
-                        }
-                    }
-                }
-                if (!anyExpressWaiting) {
-                    SwitchServeContext sctx;
-                    sctx.pay = PAY;
-                    sctx.bag = BAG;
-                    laneSwitcher.processSwitching(regularCounters, regConunters, regState, regTableIdx, regCurrent,
-                                                  expressCounter, expCounters, expState, expTableIdx,
-                                                  expressQueue, distTable, timer,
-                                                  switchServeAdapter, &sctx,
-                                                  switchLogAdapter, &operations);
+    void tryLoadDistanceTableAfterEvents() {
+        if (!switchModeEnabled || hasDistanceTable || !file.is_open()) {
+            return;
+        }
+        int totalCounters = regCounters + expCounters;
+        if (totalCounters <= 0) {
+            return;
+        }
+        int peekVal = 0;
+        if (file >> peekVal) {
+            distanceTable = new DistanceTable(totalCounters);
+            distanceTable->setDistance(0, 0, peekVal);
+            for (int j = 1; j < totalCounters; j++) {
+                int d = 0;
+                if (file >> d) {
+                    distanceTable->setDistance(0, j, d);
                 }
             }
-
-            // assign the available counters to customers starting with express and deduct the stock
-            assign_customers(customers, regularCounters, regConunters, expressCounter, expCounters, expressQueue, regCurrent, regState, expState, timer, PAY, BAG);
-
-            // Bonus 1: Interactive Console Mode snapshot at the end of timestep t
-            console.onTimeStepEnd(regularCounters, regConunters, regState, regBreakEnd, regCurrent,
-                                  expressCounter, expCounters, expState, expBreakEnd,
-                                  expressQueue, timer, doneCount, transactionCount,
-                                  printLowStockAdapter, &products);
+            for (int i = 1; i < totalCounters; i++) {
+                for (int j = 0; j < totalCounters; j++) {
+                    int d = 0;
+                    if (file >> d) {
+                        distanceTable->setDistance(i, j, d);
+                    }
+                }
+            }
+            hasDistanceTable = true;
+            operations.enqueue("[t= " + to_string(timer) + "]",
+                "SMART SWITCH ENABLED (threshold=" + to_string(switcher.getThreshold()) + ")");
+        }
+        else {
+            operations.enqueue("[t= " + to_string(timer) + "]",
+                "SMART SWITCH WARNING: no distance table found at end of input file");
         }
         file.close();
+    }
 
-        ofstream outputFile("output.txt");
-        if (outputFile.is_open()) {
-            // Note: <iomanip> is included to use setw() for formatting output, setw() sets the width of the next output field, and left aligns the output within that field.
-            outputFile << left
-                << setw(5) << "FT"
-                << setw(5) << "ID"
-                << setw(5) << "CT"
-                << setw(5) << "WT"
-                << setw(5) << "ST"
-                << setw(8) << "ITEMS"
-                << setw(8) << "TOTAL"
-                << setw(10) << "STATUS" << '\n';
+    bool isFinished() const {
+        if (fatalError) return true;
+        return (EVENTS <= 0 && !hasActiveCustomers(const_cast<Customers&>(customers)));
+    }
 
-            outputFile << string(51, '-') << '\n';
+    void step() {
+        if (isFinished()) return;
 
-            for (Customer* c = customers.get_head(); c != nullptr; c = c->next) {
-                string st = (c->get_status() == done) ? "Done" : (c->get_status() == left_store) ? "Left" : (c->get_status() == unserved) ? "Unserved" : (c->get_status() == in_service) ? "In Service" : "Waiting";
-                outputFile << left << setw(5) << c->get_finish_time() << setw(5) << c->get_id() << setw(5) << c->get_check_in_time() << setw(5) << c->get_waiting_time() << setw(5) << c->get_service_time() << setw(8) << c->get_accepted_items() << setw(8) << c->get_bill_total() << setw(10) << st << '\n';
-            }
+        timer++;
 
-            outputFile << "\n--- Operations Log ---\n";
-            while (!operations.isEmpty()) {
-                string timestamp = operations.FrontOpTime();
-                outputFile << left
-                    << setw(8) << timestamp << " ";
-                string op = operations.FrontOpLine();
-                outputFile << op << '\n';
-                operations.dequeue();
-            }
-
-            while (!sortReport.IsEmpty()) {
-                SortedProducts* sortedProducts = sortReport.Front();
-                int time = sortedProducts->get_timestamp();
-                string order = sortedProducts->get_order();
-                string key = sortedProducts->get_key();
-                string** sortedItems = sortedProducts->get_sortedItems();
-                int size = sortedProducts->get_size();
-                outputFile << "\n--- Sort Report (t=" << time << "): " << key << ", " << order << " ---\n";
-                for (int i = 0; i < size; i++) {
-                    outputFile << left
-                        << setw(8) << sortedItems[i][0]
-                        << setw(15) << sortedItems[i][1]
-                        << setw(10) << sortedItems[i][2]
-                        << setw(10) << sortedItems[i][3] << '\n';
+        // 1. Finish the services whose Finish Time == timer
+        for (int i = 0; i < regCounters; i++) {
+            Customer* c = regCurrent[i];
+            if (regState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
+                c->mark_done();
+                transactions.push_back(nextTransactionNo++, c);
+                NoOfTransactions++;
+                doneCount++;
+                Revenue += static_cast<int>(transactions.get_tail()->getBill());
+                regCurrent[i] = nullptr;
+                regServed[i]++;
+                if (regServed[i] >= regularCounters[i]->get_break_time()) {
+                    regState[i] = 2;
+                    regBreakEnd[i] = timer + regularCounters[i]->get_break_duration();
+                    regServed[i] = 0;
                 }
-                sortReport.Dequeue();
             }
-
-            outputFile.close();
-        }
-        for (int i = 0; i < regConunters; i++) {
-            delete regularCounters[i];
         }
         for (int i = 0; i < expCounters; i++) {
-            delete expressCounter[i];
+            Customer* c = expressCounter[i]->get_customerToServe();
+            if (expState[i] == 1 && c != nullptr && c->get_finish_time() == timer) {
+                c->mark_done();
+                transactions.push_back(nextTransactionNo++, c);
+                NoOfTransactions++;
+                doneCount++;
+                Revenue += static_cast<int>(transactions.get_tail()->getBill());
+                expressCounter[i]->set_customerToServe(nullptr);
+                expServed[i]++;
+                if (expServed[i] >= expressCounter[i]->get_break_time()) {
+                    expState[i] = 2;
+                    expBreakEnd[i] = timer + expressCounter[i]->get_break_duration();
+                    expServed[i] = 0;
+                }
+            }
         }
-        delete[] regularCounters;
-        delete[] expressCounter;
-        delete[] regTableIdx;
-        delete[] expTableIdx;
-        delete[] regState;
-        delete[] regServed;
-        delete[] regBreakEnd;
-        delete[] regCurrent;
-        delete[] expState;
-        delete[] expServed;
-        delete[] expBreakEnd;
+
+        // 2. End breaks whose end time == timer, and open counters whose Open Time == timer
+        for (int i = 0; i < regCounters; i++) {
+            if (regState[i] == 2 && regBreakEnd[i] == timer) { regState[i] = 1; }
+            else if (regState[i] == 0 && regularCounters[i]->get_open_time() == timer) { regState[i] = 1; }
+        }
+        for (int i = 0; i < expCounters; i++) {
+            if (expState[i] == 2 && expBreakEnd[i] == timer) { expState[i] = 1; }
+            else if (expState[i] == 0 && expressCounter[i]->get_open_time() == timer) { expState[i] = 1; }
+        }
+
+        // 3. Execute all events whose timestamp == timer
+        while (EVENTS > 0 && TS == timer) {
+            switch (op) {
+            case 'A': {
+                int id, price, stock;
+                string name, category;
+                file >> id >> name >> category >> price >> stock;
+                bool added = products.Add(id, name, category, price, stock);
+                operations.enqueue("[t= " + to_string(TS) + "]", "ADD " + to_string(id) + " " + name + " -> " + (added ? "OK" : "Rejected; invalid price or stock value"));
+                break;
+            }
+            case 'C': {
+                int customerID, numItems;
+                file >> customerID >> numItems;
+                if (type == 'R') {
+                    CustomerCart* cart = new CustomerCart();
+                    for (int j = 0; j < numItems; j++) {
+                        int productID, quantity;
+                        file >> productID >> quantity;
+                        Product* product = products.Find(productID);
+                        if (product != nullptr) {
+                            cart->Push(product, quantity);
+                        }
+                    }
+                    Customer* customer = new Customer(customerID, R, TS, cart, numItems);
+                    customers.push_front(customer);
+                    RCustomers++;
+                }
+                else if (type == 'E') {
+                    CustomerCart* cart = new CustomerCart();
+                    for (int j = 0; j < numItems; j++) {
+                        int productID, quantity;
+                        file >> productID >> quantity;
+                        Product* product = products.Find(productID);
+                        if (product != nullptr) {
+                            cart->Push(product, quantity);
+                        }
+                    }
+                    Customer* customer = new Customer(customerID, E, TS, cart, numItems);
+                    customers.push_front(customer);
+                    ECustomers++;
+                }
+                break;
+            }
+            case 'D': {
+                int productID;
+                file >> productID;
+                bool removed = products.Remove(productID);
+                operations.enqueue("[t= " + to_string(TS) + "]", "REMOVE " + to_string(productID) + " -> " + (removed ? "OK" : "Rejected; invalid product ID"));
+                break;
+            }
+            case 'F': {
+                int productID;
+                file >> productID;
+                Product* foundProd = products.Find(productID);
+                operations.enqueue("[t= " + to_string(TS) + "]", "FIND " + to_string(productID) + " -> " + (foundProd ? "Found" : "Not Found"));
+                break;
+            }
+            case 'G': {
+                string productName;
+                file >> productName;
+                Product* gotProd = products.Get(productName);
+                operations.enqueue("[t= " + to_string(TS) + "]", "GET " + productName + " -> " + (gotProd ? "Got" : "Not Got"));
+                break;
+            }
+            case 'L': {
+                int customerID;
+                file >> customerID;
+                Customer* c = customers.find(customerID);
+                if (c != nullptr && c->get_status() == waiting) {
+                    int idx = c->get_counter_index();
+                    // Remove the queue's non-owning pointer before deleting the customer.
+                    if (idx == -2) {
+                        expressQueue.removeById(customerID);
+                    }
+                    else if (idx >= 0 && idx < regCounters && regularCounters[idx] != nullptr) {
+                        regularCounters[idx]->get_queue()->removeById(customerID);
+                    }
+                    if (customers.remove(customerID)) Left++;
+                }
+                break;
+            }
+            case 'M': {
+                int productID, price, stock;
+                file >> productID >> price >> stock;
+                Product* prod = products.Find(productID);
+                if (prod != nullptr) {
+                    int oldPrice = prod->get_price();
+                    int oldStock = prod->get_stock();
+                    bool priceUpdated = prod->set_price(price);
+                    bool stockUpdated = prod->set_stock(stock);
+                    if (!priceUpdated) {
+                        prod->set_stock(oldStock);
+                        operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid price");
+                    }
+                    else if (!stockUpdated) {
+                        prod->set_price(oldPrice);
+                        operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; invalid stock value");
+                    }
+                    else {
+                        operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> OK");
+                    }
+                }
+                else {
+                    operations.enqueue("[t= " + to_string(TS) + "]", "UPDATE " + to_string(productID) + " -> Rejected; product not found");
+                }
+                break;
+            }
+            case 'O': {
+                char key, order;
+                file >> key >> order;
+                if (key != 'P' && key != 'S') { break; }
+                Sorting(key, order, sortReport, products, TS);
+                break;
+            }
+            case 'R': {
+                int productID, stock;
+                file >> productID >> stock;
+                Product* prod = products.Find(productID);
+                if (prod) {
+                    bool updated = prod->set_stock(prod->get_stock() + stock);
+                    operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> " + (updated ? "OK" : "Rejected; invalid stock value"));
+                }
+                else {
+                    operations.enqueue("[t= " + to_string(TS) + "]", "RESTOCK " + to_string(productID) + " +" + to_string(stock) + " -> Rejected; product not found");
+                }
+                break;
+            }
+            case 'U': {
+                int customerID;
+                file >> customerID;
+                Customer* c = customers.find(customerID);
+                if (c != nullptr && c->get_type() == R && c->get_status() == waiting) {
+                    int idx = c->get_counter_index();
+                    if (idx >= 0 && idx < regCounters && regularCounters[idx] != nullptr) {
+                        RegularCounterQueue* q = regularCounters[idx]->get_queue();
+                        if (q != nullptr && !q->isEmpty()) {
+                            RegularCounterQueue temp;
+                            bool found = false;
+                            while (!q->isEmpty()) {
+                                Customer* front = q->front();
+                                q->dequeue();
+                                if (!found && front->get_id() == customerID) {
+                                    found = true;
+                                }
+                                else {
+                                    temp.enqueue(front);
+                                }
+                            }
+                            while (!temp.isEmpty()) {
+                                Customer* front = temp.front();
+                                temp.dequeue();
+                                q->enqueue(front);
+                            }
+                            if (found) {
+                                c->set_counter_index(-2);
+                                expressQueue.enqueue(c, c->get_priority_score());
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            case 'Z': {
+                Transaction* curr = transactions.get_tail();
+                bool undoneAny = false;
+                while (curr != nullptr) {
+                    if (curr->getStatus() == "Ok" || curr->getStatus() == "Done") {
+                        Revenue -= static_cast<int>(curr->getBill());
+                        curr->setStatus("Undone");
+                        operations.enqueue(
+                            "[t= " + to_string(TS) + "]",
+                            "UNDO T" + to_string(curr->getTransactionNo())
+                        );
+                        undoneAny = true;
+                        break;
+                    }
+                    curr = curr->prev;
+                }
+                if (!undoneAny) {
+                    operations.enqueue("[t= " + to_string(TS) + "]", "UNDO -> Ignored (empty history)");
+                }
+                break;
+            }
+            default: {
+                cout << "An unidentified operation has been logged with no prior clear instruction for it" << endl;
+                fatalError = true;
+                return;
+            }
+            }
+            EVENTS--;
+            if (EVENTS > 0) {
+                file >> op;
+                if (op == 'C') {
+                    file >> type;
+                }
+                file >> TS;
+            }
+            else {
+                TS = -1;
+                file.close();
+            }
+        }
+
+        // 4. Automatically escalate waiting Regular customers whose waiting time exceeds AutoE
+        auto_escalate(customers, regularCounters, regCounters, expressQueue, timer, AutoE, AutoEscalated);
+
+        // 5. Bonus 2: Smart Lane Switching (when Switch mode is enabled & distance table is loaded)
+        if (switchModeEnabled && hasDistanceTable && distanceTable != nullptr) {
+            SwitchServeContext sctx;
+            sctx.pay = PAY;
+            sctx.bag = BAG;
+            sctx.rejectedUnits = &rejectedUnits;
+            int newlySwitched = switcher.processSwitching(
+                regularCounters, regCounters, regState, regCurrent,
+                expressCounter, expCounters, expState,
+                expressQueue, *distanceTable, timer,
+                switchServeAdapter, &sctx);
+            if (newlySwitched > 0) {
+                switchedCount += newlySwitched;
+                operations.enqueue("[t= " + to_string(timer) + "]",
+                    "SMART SWITCH: moved " + to_string(newlySwitched) + " customer(s) to nearest free counter");
+            }
+        }
+
+        // 6. Assign available counters to waiting customers (Express first, then Regular)
+        assign_customers(customers, regularCounters, regCounters, expressCounter, expCounters,
+            expressQueue, regCurrent, regState, expState, timer, PAY, BAG, rejectedUnits);
+    }
+
+    void writeOutput(const string& outputPath) {
+        float AvgWait = 0.0f, AvgService = 0.0f, AutoEscalatedPercent = 0.0f;
+        if (RCustomers > 0) {
+            AutoEscalatedPercent = (static_cast<float>(AutoEscalated) / RCustomers) * 100.0f;
+        }
+
+        ofstream outputFile(outputPath.c_str());
+        if (!outputFile.is_open()) {
+            return;
+        }
+
+        outputFile << left
+            << setw(5) << "FT"
+            << setw(5) << "ID"
+            << setw(5) << "CT"
+            << setw(5) << "WT"
+            << setw(5) << "ST"
+            << setw(8) << "ITEMS"
+            << setw(8) << "TOTAL"
+            << setw(10) << "STATUS" << '\n';
+
+        Transaction* curr = transactions.get_head();
+        while (curr != nullptr) {
+            outputFile << left
+                << setw(5) << curr->getFinishTime()
+                << setw(5) << curr->getCustomerID()
+                << setw(5) << curr->getCheckInTime()
+                << setw(5) << curr->getWaitingTime()
+                << setw(5) << curr->getServiceTime()
+                << setw(8) << curr->getNumItems()
+                << setw(8) << curr->getBill()
+                << setw(10) << curr->getStatus()
+                << '\n';
+            curr = curr->next;
+        }
+
+        outputFile << "\n--- Operations Log ---\n";
+        while (!operations.isEmpty()) {
+            string timestamp = operations.FrontOpTime();
+            outputFile << left << setw(8) << timestamp << " ";
+            string opLine = operations.FrontOpLine();
+            outputFile << opLine << '\n';
+            operations.dequeue();
+        }
+
+        while (!sortReport.IsEmpty()) {
+            SortedProducts* sortedProducts = sortReport.Front();
+            int time = sortedProducts->get_timestamp();
+            string order = sortedProducts->get_order();
+            string key = sortedProducts->get_key();
+            string** sortedItems = sortedProducts->get_sortedItems();
+            int size = sortedProducts->get_size();
+            outputFile << "\n--- Sort Report (t=" << time << "): " << key << ", " << order << " ---\n";
+            for (int i = 0; i < size; i++) {
+                outputFile << left
+                    << setw(8) << sortedItems[i][0]
+                    << setw(15) << sortedItems[i][1]
+                    << setw(10) << sortedItems[i][2]
+                    << setw(10) << sortedItems[i][3] << '\n';
+            }
+            sortReport.Dequeue();
+        }
+
+        int totalCustomers = RCustomers + ECustomers;
+        int served = NoOfTransactions;
+        int unserved = totalCustomers - served - Left;
+        int counters = regCounters + expCounters;
+        int undone = 0;
+        double totalWait = 0.0, totalService = 0.0;
+        Transaction* statTransaction = transactions.get_head();
+        while (statTransaction != nullptr) {
+            totalWait += statTransaction->getWaitingTime();
+            totalService += statTransaction->getServiceTime();
+            if (statTransaction->getStatus() == "Undone") undone++;
+            statTransaction = statTransaction->next;
+        }
+        if (served > 0) {
+            AvgWait = static_cast<float>(totalWait / served);
+            AvgService = static_cast<float>(totalService / served);
+        }
+
+        outputFile << "\n--- Statistics ---\n";
+        outputFile << "Customers: " << totalCustomers << "( " << RCustomers << " Regular Customers, " << ECustomers << " Express Customers )" << '\n';
+        outputFile << "Auto Escalated Customers Percent: " << AutoEscalatedPercent << "%" << '\n';
+        outputFile << "Served: " << served << ", Unserved: " << unserved
+            << ", Left: " << Left << '\n';
+        outputFile << "Counters: " << counters << "( " << regCounters << " Regular Counters, " << expCounters << " Express Counters )" << '\n';
+        outputFile << "Avg Wait = " << AvgWait << ", Avg Service = " << AvgService << '\n';
+        outputFile << "Transactions: " << NoOfTransactions << ", Undone: " << undone
+            << ", Revenue: " << Revenue << '\n';
+        outputFile << "Rejected units: " << rejectedUnits << '\n';
+        if (switchModeEnabled) {
+            outputFile << "Smart Lane Switches: " << switchedCount
+                << " (threshold=" << switcher.getThreshold() << ")" << '\n';
+        }
+
+        // List products that ended with zero stock
+        int pSize = products.Size();
+        if (pSize > 0) {
+            itemsToSort** arr = new itemsToSort * [pSize];
+            products.ArrayTransform(arr, pSize);
+            bool anyZero = false;
+            outputFile << "Zero stock products: ";
+            for (int i = 0; i < pSize; i++) {
+                if (arr[i] != nullptr && arr[i]->get_product() != nullptr &&
+                    arr[i]->get_product()->get_stock() == 0) {
+                    if (anyZero) outputFile << ", ";
+                    outputFile << arr[i]->get_product()->get_ID() << " " << arr[i]->get_product()->get_name();
+                    anyZero = true;
+                }
+            }
+            if (!anyZero) outputFile << "(none)";
+            outputFile << '\n';
+            delete[] arr;
+        }
+
+        outputFile.close();
+    }
+};
+
+// Adapters connecting SimulationEngine directly to the GUI without copying any data
+static void guiStepAdapter(void* ctx) {
+    SimulationEngine* sim = static_cast<SimulationEngine*>(ctx);
+    if (sim != nullptr) sim->step();
+}
+
+static bool guiIsFinishedAdapter(void* ctx) {
+    SimulationEngine* sim = static_cast<SimulationEngine*>(ctx);
+    return (sim == nullptr) || sim->isFinished();
+}
+
+static void guiFillViewAdapter(void* ctx, GuiView& view) {
+    SimulationEngine* sim = static_cast<SimulationEngine*>(ctx);
+    view.currentTime = (sim->timer < 0) ? 0 : sim->timer;
+    view.revenue = sim->Revenue;
+    view.doneCount = sim->doneCount;
+    view.totalTransactions = sim->NoOfTransactions;
+    view.leftCount = sim->Left;
+    view.rejectedUnits = sim->rejectedUnits;
+    view.switchedCount = sim->switchedCount;
+    view.lowStockLimit = sim->lowStockLimit;
+    view.switchModeEnabled = sim->switchModeEnabled;
+    view.simulationFinished = sim->isFinished();
+    view.regularCounters = sim->regularCounters;
+    view.regCount = sim->regCounters;
+    view.regState = sim->regState;
+    view.regBreakEnd = sim->regBreakEnd;
+    view.regCurrent = sim->regCurrent;
+    view.expressCounters = sim->expressCounter;
+    view.expCount = sim->expCounters;
+    view.expState = sim->expState;
+    view.expBreakEnd = sim->expBreakEnd;
+    view.expressQueue = &sim->expressQueue;
+    view.products = &sim->products;
+    view.transactions = &sim->transactions;
+}
+
+int main() {
+    cout << "========================================\n";
+    cout << "   Supermarket Rush — CIE 205 (Team 10)\n";
+    cout << "========================================\n";
+    cout << "Select Run Mode:\n";
+    cout << "  1. Silent Console Mode\n";
+    cout << "  2. Interactive Console Mode (step-by-step)\n";
+    cout << "  3. Smart Lane Switch Mode (Silent)\n";
+    cout << "  4. Smart Lane Switch Mode (Interactive)\n";
+    cout << "  5. GUI Mode (Windows GDI+)\n";
+    cout << "  6. GUI Mode + Smart Lane Switch (Windows GDI+)\n";
+    cout << "Choice (1-6, default 1): ";
+
+    int choice = 1;
+    string choiceLine;
+    if (getline(cin, choiceLine) && !choiceLine.empty()) {
+        int parsed = choiceLine[0] - '0';
+        if (parsed >= 1 && parsed <= 6) {
+            choice = parsed;
+        }
+    }
+
+    string inputFile = "input3.txt";
+    cout << "Input file name (press Enter for input3.txt): ";
+    string fileLine;
+    if (getline(cin, fileLine) && !fileLine.empty()) {
+        inputFile = fileLine;
+    }
+
+    bool enableSwitch = (choice == 3 || choice == 4 || choice == 6);
+    bool useGui = (choice == 5 || choice == 6);
+    bool useInteractive = (choice == 2 || choice == 4);
+
+    SimulationEngine sim;
+    if (!sim.loadInput(inputFile, enableSwitch)) {
+        cout << "Unable to open file: " << inputFile << endl;
+        return 1;
+    }
+
+    if (useGui) {
+        GuiCallbacks callbacks;
+        callbacks.engineContext = &sim;
+        callbacks.stepFunc = guiStepAdapter;
+        callbacks.isFinishedFunc = guiIsFinishedAdapter;
+        callbacks.fillViewFunc = guiFillViewAdapter;
+
+        if (!runSimulationGUI(callbacks, inputFile)) {
+            // Fallback on non-Windows environments so output.txt is still produced
+            while (!sim.isFinished()) {
+                sim.step();
+            }
+        }
     }
     else {
-        cout << "Unable to open file" << endl;
+        InteractiveConsole console(sim.lowStockLimit);
+        console.setMode(useInteractive ? INTERACTIVE_MODE : SILENT_MODE);
+
+        while (!sim.isFinished()) {
+            sim.step();
+            console.onTimeStepEnd(sim.regularCounters, sim.regCounters, sim.regState, sim.regBreakEnd, sim.regCurrent,
+                sim.expressCounter, sim.expCounters, sim.expState, sim.expBreakEnd,
+                sim.expressQueue, sim.timer, sim.doneCount, sim.NoOfTransactions,
+                printLowStockAdapter, &sim.products);
+        }
+    }
+
+    sim.writeOutput("output.txt");
+    cout << "Simulation finished at t=" << (sim.timer < 0 ? 0 : sim.timer)
+         << ". Output written to output.txt" << endl;
+    if (enableSwitch) {
+        cout << "Smart Lane Switches performed: " << sim.switchedCount << endl;
     }
     return 0;
 }
 
-void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe) {
+void auto_escalate(Customers& customers, RegularCounter** regularCounters, int regCountersCount, PriorityQueue& expressQueue, int timer, int autoe, int& AutoEscalated) {
     Customer* cur = customers.get_head();
     while (cur != nullptr) {
         if (cur->get_status() == waiting && cur->get_type() == R) {
@@ -500,14 +838,24 @@ void auto_escalate(Customers& customers, RegularCounter** regularCounters, int r
                         q->enqueue(front);
                     }
                     if (found) {
-                        cur->set_counter_index(-1);
+                        cur->set_counter_index(-2);
                         expressQueue.enqueue(cur, cur->get_priority_score());
+                        AutoEscalated++;
                     }
                 }
             }
         }
         cur = cur->next;
     }
+}
+
+bool hasActiveCustomers(Customers& customers) {
+    Customer* cur = customers.get_head();
+    while (cur != nullptr) {
+        if (cur->get_status() == waiting || cur->get_status() == in_service) return true;
+        cur = cur->next;
+    }
+    return false;
 }
 
 void Sorting(char key, char order, SortReport& report, ProductList& prodList, int time) {
@@ -519,7 +867,7 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
         QuickSort(ToSort, 0, size - 1, order);
     }
     else {
-        //Insertion Sort
+        // Insertion Sort
         if (order == 'A') {
             for (int i = 1; i < size; i++) {
                 itemsToSort* val = ToSort[i];
@@ -550,9 +898,7 @@ void Sorting(char key, char order, SortReport& report, ProductList& prodList, in
         }
     }
     SortedProducts* sortedProducts = new SortedProducts(ToSort, size, time, key, order);
-
     report.Enqueue(sortedProducts);
-
 }
 
 void QuickSort(itemsToSort** arr, int low, int high, char order) {
@@ -602,12 +948,9 @@ void QuickSort(itemsToSort** arr, int low, int high, char order) {
         arr[high] = temp;
         QuickSort(arr, low, i - 1, order);
         QuickSort(arr, i + 1, high, order);
-
     }
-
 }
 
-// assign customers to counters express first and deduct the stock
 void startServing(Customer* c, int timer, int counterNo, int PAY, int BAG) {
     int accepted = 0, rejected = 0, bill = 0;
     Cart* item = c->get_cart()->Top();
@@ -628,8 +971,7 @@ void startServing(Customer* c, int timer, int counterNo, int PAY, int BAG) {
     c->start_service(timer, counterNo, accepted, rejected, bill, service);
 }
 
-void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG) {
-    // put the new waiting customers in queues first
+void assign_customers(Customers& customers, RegularCounter** regularCounters, int regCountersCount, ExpressCounter** expressCounters, int expCountersCount, PriorityQueue& expressQueue, Customer** regCurrent, int* regState, int* expState, int timer, int PAY, int BAG, int& rejectedUnits) {
     Customer* c = customers.get_head();
     while (c != nullptr) {
         if (c->get_status() == waiting && c->get_counter_index() == -1) {
@@ -661,6 +1003,7 @@ void assign_customers(Customers& customers, RegularCounter** regularCounters, in
         expressQueue.dequeue();
         expressCounters[i]->set_customerToServe(cust);
         startServing(cust, timer, regCountersCount + i, PAY, BAG);
+        rejectedUnits += cust->get_rejected_units();
     }
 
     // regular counters
@@ -673,5 +1016,6 @@ void assign_customers(Customers& customers, RegularCounter** regularCounters, in
         q->dequeue();
         regCurrent[i] = cust;
         startServing(cust, timer, i, PAY, BAG);
+        rejectedUnits += cust->get_rejected_units();
     }
 }

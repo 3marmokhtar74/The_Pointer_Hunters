@@ -103,22 +103,35 @@ bool RegularCounterQueue::removeById(int customerId) {
     return false;
 }
 
-void RegularCounterQueue::traverseFromFront(R_Counter* node, void (*visit)(Customer*, void*), void* context) const {
-    if (node == nullptr) {
-        return;
-    }
-    traverseFromFront(node->next, visit, context);
-    Customer* c = node->get_customer();
-    if (c != nullptr) {
-        visit(c, context);
-    }
-}
-
 void RegularCounterQueue::traverse(void (*visit)(Customer*, void*), void* context) const {
     if (visit == nullptr) {
         return;
     }
-    traverseFromFront(list, visit, context);
+    R_Counter* curr = list;
+    while (curr != nullptr) {
+        R_Counter* nextNode = curr->next;
+        if (curr->get_customer() != nullptr) {
+            visit(curr->get_customer(), context);
+        }
+        curr = nextNode;
+    }
+}
+
+void RegularCounterQueue::traverseReverse(R_Counter* node, void (*visit)(Customer*, void*), void* context) const {
+    if (node == nullptr) {
+        return;
+    }
+    traverseReverse(node->next, visit, context);
+    if (node->get_customer() != nullptr) {
+        visit(node->get_customer(), context);
+    }
+}
+
+void RegularCounterQueue::traverseInOrder(void (*visit)(Customer*, void*), void* context) const {
+    if (visit == nullptr) {
+        return;
+    }
+    traverseReverse(list, visit, context);
 }
 
 void RegularCounterQueue::displayReverse(R_Counter* node, ostream& out, bool& first) const {
@@ -182,12 +195,26 @@ bool PriorityQueue::isEmpty() const {
     return head == nullptr;
 }
 
+int PriorityQueue::size() const {
+    int count = 0;
+    PriorityNode* curr = head;
+    while (curr != nullptr) {
+        Customer* c = curr->get_customer();
+        if (c != nullptr && c->get_status() == waiting) {
+            count++;
+        }
+        curr = curr->next;
+    }
+    return count;
+}
+
 void PriorityQueue::enqueue(Customer* c, int priority) {
     PriorityNode* newNode = new PriorityNode(c, priority);
     if (head == nullptr || priority < head->get_priority()) {
         newNode->next = head;
         head = newNode;
-    } else {
+    }
+    else {
         PriorityNode* curr = head;
         while (curr->next != nullptr && curr->next->get_priority() <= priority) {
             curr = curr->next;
@@ -195,6 +222,22 @@ void PriorityQueue::enqueue(Customer* c, int priority) {
         newNode->next = curr->next;
         curr->next = newNode;
     }
+}
+
+bool PriorityQueue::removeById(int customerId) {
+    PriorityNode* prev = nullptr;
+    PriorityNode* curr = head;
+    while (curr != nullptr) {
+        if (curr->get_customer() != nullptr && curr->get_customer()->get_id() == customerId) {
+            if (prev != nullptr) prev->next = curr->next;
+            else head = curr->next;
+            delete curr;
+            return true;
+        }
+        prev = curr;
+        curr = curr->next;
+    }
+    return false;
 }
 
 void PriorityQueue::dequeue() {
@@ -220,6 +263,19 @@ int PriorityQueue::peekPriority() const {
     return head->get_priority();
 }
 
+void PriorityQueue::traverse(void (*visit)(Customer*, void*), void* context) const {
+    if (visit == nullptr) {
+        return;
+    }
+    PriorityNode* curr = head;
+    while (curr != nullptr) {
+        if (curr->get_customer() != nullptr) {
+            visit(curr->get_customer(), context);
+        }
+        curr = curr->next;
+    }
+}
+
 void PriorityQueue::displayTo(ostream& out) const {
     if (isEmpty()) {
         out << "(none)";
@@ -232,7 +288,8 @@ void PriorityQueue::displayTo(ostream& out) const {
         if (c != nullptr && c->get_status() == waiting) {
             if (first) {
                 out << "[";
-            } else {
+            }
+            else {
                 out << ", ";
             }
             out << c->get_id() << "(p=" << curr->get_priority() << ")";
@@ -242,7 +299,8 @@ void PriorityQueue::displayTo(ostream& out) const {
     }
     if (first) {
         out << "(none)";
-    } else {
+    }
+    else {
         out << "]";
     }
 }

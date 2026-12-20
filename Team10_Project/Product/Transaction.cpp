@@ -2,8 +2,9 @@
 #include "Transaction.h"
 #include "Customer.h"
 #include "CustomerCart.h"
+using namespace std;
 
-std::string Transaction::statusToString(CustomerStatus status) {
+string Transaction::statusToString(CustomerStatus status) {
     switch (status) {
     case CustomerStatus::waiting:
         return "Waiting";
@@ -11,8 +12,6 @@ std::string Transaction::statusToString(CustomerStatus status) {
         return "In Service";
     case CustomerStatus::done:
         return "Done";
-    case CustomerStatus::left_store:
-        return "Left Store";
     case CustomerStatus::unserved:
         return "Unserved";
     default:
@@ -27,7 +26,7 @@ Transaction::Transaction(int transactionNo, Customer* c)
     check_in_time(c->get_check_in_time()),
     num_items(c->get_num_items()),
     status(statusToString(c->get_status())),
-    start_time(c->get_start_time()),
+    start_time(c->get_check_in_time()),
     waiting_time(c->get_waiting_time()),
     service_time(c->get_service_time()),
     finish_time(c->get_finish_time()),
@@ -39,10 +38,6 @@ Transaction::Transaction(int transactionNo, Customer* c)
 {
     next = nullptr;
     prev = nullptr;
-}
-
-// ---- THE MISSING FUNCTION (fixes LNK2019 ~Transaction) ----
-Transaction::~Transaction() {
 }
 
 int Transaction::getTransactionNo() const {
@@ -63,6 +58,30 @@ int Transaction::getFinishTime() const {
 
 double Transaction::getBill() const {
     return bill_total;
+}
+
+string Transaction::getStatus() const {
+    return status;
+}
+
+void Transaction::setStatus(string value) {
+    status = value;
+}
+
+int Transaction::getCheckInTime() const {
+    return check_in_time;
+}
+
+int Transaction::getWaitingTime() const {
+    return waiting_time;
+}
+
+int Transaction::getServiceTime() const {
+    return service_time;
+}
+
+int Transaction::getNumItems() const {
+    return num_items;
 }
 
 

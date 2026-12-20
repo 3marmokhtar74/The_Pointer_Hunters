@@ -4,7 +4,7 @@
 using namespace std;
 
 enum CustomerType { R, E };
-enum CustomerStatus { waiting, in_service, done, left_store, unserved };
+enum CustomerStatus { waiting, in_service, done, unserved };
 
 class Customer
 {
@@ -35,7 +35,6 @@ public:
     CustomerCart* get_cart() const;
     int get_num_items() const;
     CustomerStatus get_status() const;
-	int get_start_time() const;
     int get_waiting_time() const;
     int get_service_time() const;
     int get_finish_time() const;
@@ -50,7 +49,6 @@ public:
     void set_rejected_units(int rejected);
     void set_counter_index(int index);
     void mark_done();
-    void mark_left();
     void mark_unserved(int rejected);
     void mark_undone();
     int get_priority_score() const;

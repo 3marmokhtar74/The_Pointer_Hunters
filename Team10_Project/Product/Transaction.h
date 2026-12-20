@@ -1,5 +1,6 @@
 #pragma once
 #include "Customer.h"
+using namespace std;
 
 class Transaction {
 private:
@@ -9,7 +10,7 @@ private:
     CustomerType type;
     int check_in_time;
     int num_items;
-    std::string status;
+    string status;
     int start_time;
     int waiting_time;
     int service_time;
@@ -25,30 +26,33 @@ public:
     Transaction* prev;
 
     Transaction(int transactionNo, Customer* c);
-    ~Transaction();
-
-    std::string statusToString(CustomerStatus status);
+    string statusToString(CustomerStatus status);
 
     int getTransactionNo() const;
     int getCustomerID() const;
     int getCounterID() const;
     int getFinishTime() const;
-
+    string getStatus() const;
+    void setStatus(string value);
     double getBill() const;
+    int getCheckInTime() const;
+    int getWaitingTime() const;
+    int getServiceTime() const;
+    int getNumItems() const;
 };
 
 class TransactionList {
 private:
-    Transaction* head;
-    Transaction* tail;
+    Transaction* head;   
+    Transaction* tail;   
     int count;
 
 public:
     TransactionList();
     ~TransactionList();
 
-    void push_back(int transactionNo, Customer* customer);
-    void pop_back();
+    void push_back(int transactionNo, Customer* customer);  
+    void pop_back();                                        
     bool isEmpty() const;
     int size() const;
     Transaction* get_head() const;

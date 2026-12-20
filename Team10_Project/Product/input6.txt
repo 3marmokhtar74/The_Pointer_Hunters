@@ -1,0 +1,30 @@
+3 2 1 1 2
+S 0 2 2
+E 0 3 2
+S 2 2 2
+3
+5
+601 Shirt Clothes 120 40
+602 Socks Clothes 20 80
+603 Hat Clothes 35 50
+604 Belt Clothes 60 35
+605 Scarf Clothes 45 45
+18
+C R 0 1 2 601 1 602 2
+C E 0 2 1 603 1
+C R 0 3 1 604 1
+C R 1 4 2 605 1 602 1
+C E 1 5 1 602 2
+A 2 606 Bad Misc 0 10
+F 2 699
+G 3 Coat
+M 3 602 -3 50
+M 4 603 40 0
+R 4 699 5
+C R 5 6 1 601 1
+M 5 999 10 10
+A 6 607 Tie Clothes 25 30
+C E 6 7 1 607 1
+O 7 P D
+Z 8
+O 9 S A

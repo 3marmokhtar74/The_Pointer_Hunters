@@ -1,0 +1,30 @@
+3 2 1 1 2
+S 0 3 2
+S 2 2 3
+E 1 3 2
+3
+5
+101 Milk Dairy 20 60
+102 Bread Bakery 10 50
+103 Apple Fruit 5 100
+104 Rice Grocery 40 40
+105 Soap Hygiene 15 45
+18
+C R 0 1 2 101 2 102 1
+C R 0 2 1 103 3
+C E 1 3 1 104 1
+C R 1 4 2 105 1 101 2
+C R 2 5 1 102 2
+C E 2 6 2 103 2 105 1
+A 3 106 Eggs Dairy 30 40
+F 3 101
+C R 4 7 1 106 2
+O 4 P A
+R 5 102 10
+C R 5 8 2 104 1 103 4
+G 6 Milk
+M 7 105 18 50
+A 7 101 Milk Dairy 20 60
+C E 8 9 1 106 1
+Z 9
+O 10 S D

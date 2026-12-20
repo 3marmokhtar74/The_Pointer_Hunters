@@ -45,7 +45,7 @@ bool Product::set_price(int price) {
 }
 
 bool Product::set_stock(int stock) {
-    if (stock > 0) {
+    if (stock >= 0) {
         this->stock = stock;
         return true;
     }

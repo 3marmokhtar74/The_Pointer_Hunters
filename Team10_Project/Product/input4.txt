@@ -1,0 +1,30 @@
+3 1 1 1 2
+E 0 1 2
+E 3 2 2
+S 1 3 2
+3
+5
+401 Pasta Grocery 15 80
+402 Sauce Grocery 18 60
+403 Cheese Dairy 40 35
+404 Water Drinks 3 120
+405 Bread Bakery 9 70
+18
+C E 0 1 2 401 2 404 3
+C E 0 2 1 405 1
+C R 0 3 2 402 1 403 1
+C E 1 4 1 404 2
+C R 1 5 3 401 1 405 2 404 1
+C E 2 6 1 403 1
+C R 2 7 1 402 2
+F 3 405
+C E 3 8 2 401 1 402 1
+A 4 406 Juice Drinks 14 50
+C R 4 9 1 406 2
+A 5 407 Salt Grocery 2 25
+O 5 P A
+M 6 404 4 110
+C E 7 10 1 406 1
+D 8 407
+G 9 Pasta
+R 9 403 15

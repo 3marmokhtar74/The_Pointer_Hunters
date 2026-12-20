@@ -1,0 +1,30 @@
+3 2 1 1 2
+S 5 2 3
+S 8 2 2
+E 6 2 2
+4
+5
+801 Coffee Drinks 30 60
+802 Sugar Grocery 7 80
+803 Milk Dairy 12 70
+804 Cup Home 5 90
+805 Biscuit Snacks 9 55
+18
+C R 0 1 2 801 1 802 2
+C E 1 2 1 803 2
+C R 2 3 1 804 3
+F 3 801
+A 4 806 Honey Grocery 28 30
+C R 5 4 2 805 1 806 1
+C E 6 5 1 802 1
+O 6 P A
+C R 7 6 1 803 1
+R 8 801 10
+C R 9 7 2 804 2 805 2
+A 10 807 Jam Grocery 16 20
+C E 11 8 1 806 2
+M 12 802 8 90
+D 13 807
+C R 15 9 1 801 1
+G 15 Honey
+O 16 S D

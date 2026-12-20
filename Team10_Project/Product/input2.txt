@@ -1,21 +1,30 @@
-1 1 1 1 3
-S 0 2 3
-10
-3
-201 Pasta Grocery 40 30
-202 Soap Household 15 25
-203 Apples Produce 5 18
-13
-C R 0 1 1 201 3
-C R 1 2 1 202 2
-U 2 2
-C R 3 3 1 203 2
-L 4 3
-A 5 204 Coffee Drinks 55 12
-F 6 204
-R 7 201 4
-G 8 Apples
-O 9 S A
-Z 12
-C E 13 4 1 204 1
-M 14 202 18 20
+3 3 1 1 2
+E 0 2 2
+S 1 2 2
+S 0 3 3
+2
+5
+201 Pen Stationery 8 80
+202 Notebook Stationery 25 60
+203 Juice Drinks 18 50
+204 Chips Snacks 12 70
+205 Candy Snacks 4 90
+18
+C R 0 1 3 201 2 202 1 205 3
+C R 0 2 1 204 2
+C R 0 3 2 203 1 201 1
+C E 1 4 1 205 2
+C R 1 5 1 202 2
+C R 1 6 3 204 1 203 2 205 1
+F 2 203
+A 2 206 Gum Snacks 3 100
+C E 3 7 2 206 4 201 1
+O 3 S A
+C R 3 8 1 202 1
+R 4 203 20
+A 4 207 Tape Stationery 6 30
+M 5 204 14 65
+C R 6 9 2 205 2 206 2
+D 7 207
+M 8 999 5 5
+Z 9

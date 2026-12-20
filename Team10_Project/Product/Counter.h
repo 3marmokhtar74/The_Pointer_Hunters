@@ -16,7 +16,7 @@ class RegularCounterQueue {
 private:
     R_Counter* list;
     void displayReverse(R_Counter* node, ostream& out, bool& first) const;
-    void traverseFromFront(R_Counter* node, void (*visit)(Customer*, void*), void* context) const;
+    void traverseReverse(R_Counter* node, void (*visit)(Customer*, void*), void* context) const;
 
 public:
     RegularCounterQueue();
@@ -30,9 +30,10 @@ public:
     Customer* front() const;
     Customer* rear() const;
 
-    // Encapsulated operations for Interactive Mode & Smart Lane Switching (no R_Counter* exposed)
+    // Encapsulated operations for Interactive Mode, GUI, & Smart Lane Switching (no R_Counter* exposed)
     bool removeById(int customerId);
     void traverse(void (*visit)(Customer*, void*), void* context) const;
+    void traverseInOrder(void (*visit)(Customer*, void*), void* context) const;
     void displayTo(ostream& out) const;
 };
 
@@ -54,12 +55,15 @@ public:
     PriorityQueue();
     ~PriorityQueue();
     bool isEmpty() const;
+    int size() const;
     void enqueue(Customer* c, int priority);
     void dequeue();
     Customer* peek() const;
     int peekPriority() const;
+    bool removeById(int customerId);
 
-    // Encapsulated print method for Interactive Mode
+    // Encapsulated operations for Interactive Mode & GUI (no PriorityNode* exposed)
+    void traverse(void (*visit)(Customer*, void*), void* context) const;
     void displayTo(ostream& out) const;
 };
 
