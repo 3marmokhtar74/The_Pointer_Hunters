@@ -1,0 +1,11 @@
+Name                              ID           Email
+
+Omar Ahmed Mokhtar Elsayed        202500506    s-omar.mokhtar@zewailcity.edu.eg   (Leader)
+
+Abdelrahman Ahmed Abdelaziz       202505279    s-abdelrahman.abdelaziz@zewailcity.edu.eg
+
+Hassan Mohamed Aboalmagd          202505198    s-hassan.aboalmagd@zewailcity.edu.eg
+
+Yuosuf Ahmed ElDeeb               202506619    s-yuosuf.eldeeb@zewailcity.edu.eg 
+
+Zahra Mohammed Abdel-Monem        202507617    s-zahraa.mohammed@zewailcity.edu.eg
